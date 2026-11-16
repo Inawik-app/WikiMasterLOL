@@ -159,6 +159,10 @@ export function Catalogue({
       : cardsOnly.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [beforeRarity, rarity, sort]);
   const shown = results.slice(0, limit);
+  // Among the cards on screen (all filters applied): those the player owns, and those nobody in
+  // the group has found yet. A silhouette is a secret card nobody has found.
+  const ownedHere = results.filter((it) => it.kind === "card" && it.owned).length;
+  const undiscoveredHere = results.filter((it) => it.kind === "secret" || !it.found).length;
 
   // Load the next page when the end of the grid comes near. Re-created after each page
   // so it fires again if the sentinel is still in view.
@@ -398,21 +402,28 @@ export function Catalogue({
       <div className="tally">
         <p aria-live="polite">
           <strong>{count.format(results.length)}</strong> {results.length > 1 ? "cartes" : "carte"}
-          {state && (
-            <span>
-              {" "}
-              · {friend ? `${friend.username} en possède` : "tu en possèdes"} {count.format(state.owned.length)} sur{" "}
-              {count.format(total)}
-            </span>
-          )}
-          {/* What the whole group has yet to find: every card nobody owns. */}
-          {state && !mine && (
-            <span className="tally__left">
-              {" "}
-              · <strong>{count.format(Math.max(0, total - state.discovered.length))}</strong> encore jamais découvertes
-              par le groupe
-            </span>
-          )}
+          {state &&
+            (mine ? (
+              <span>
+                {" "}
+                · {friend ? `${friend.username} en possède` : "tu en possèdes"} {count.format(state.owned.length)} sur{" "}
+                {count.format(total)}
+              </span>
+            ) : (
+              <>
+                {/* In the catalogue, both counts follow the filters and the search: what is left in
+                    this rarity, this type, or for this name. */}
+                <span>
+                  {" "}
+                  · tu en possèdes {count.format(ownedHere)}
+                </span>
+                <span className="tally__left">
+                  {" "}
+                  · <strong>{count.format(undiscoveredHere)}</strong> encore jamais{" "}
+                  {undiscoveredHere > 1 ? "découvertes" : "découverte"} par le groupe
+                </span>
+              </>
+            ))}
         </p>
         {mine && (
           <div className="tally__tools">
