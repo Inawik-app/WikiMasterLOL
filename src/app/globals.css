@@ -428,6 +428,9 @@
     padding: 1.1rem 0 1.4rem;
     color: var(--color-mist);
   }
+  .tally .tally__left strong {
+    color: var(--color-hextech);
+  }
   .tally strong {
     font-family: var(--font-display);
     font-size: 1.5rem;

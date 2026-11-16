@@ -405,6 +405,14 @@ export function Catalogue({
               {count.format(total)}
             </span>
           )}
+          {/* What the whole group has yet to find: every card nobody owns. */}
+          {state && !mine && (
+            <span className="tally__left">
+              {" "}
+              · <strong>{count.format(Math.max(0, total - state.discovered.length))}</strong> encore jamais découvertes
+              par le groupe
+            </span>
+          )}
         </p>
         {mine && (
           <div className="tally__tools">
