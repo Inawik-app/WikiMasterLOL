@@ -121,6 +121,30 @@ export async function openBooster(): Promise<BoosterResult> {
   }
 
   const rows = data as { card: string; outcome: "new" | "essence" | "rank" | "chroma"; level: number | null }[];
+  // A duplicate that earned a chroma unlocks a random one still locked, and wears it at once.
+  // The pick is spent by unlock_chroma, so no choice is left pending for the player.
+  const chromaRows = rows.filter((row) => row.outcome === "chroma");
+  if (chromaRows.length) {
+    const { data: have } = await s.admin
+      .from("collection")
+      .select("card_id, chromas")
+      .eq("user_id", s.user.id)
+      .in("card_id", chromaRows.map((row) => row.card));
+    const unlocked = new Map((have ?? []).map((c) => [c.card_id as string, new Set<number>(c.chromas as number[])]));
+    for (const row of chromaRows) {
+      const owned = unlocked.get(row.card) ?? new Set<number>();
+      const locked = (cards.get(row.card)?.chromas ?? []).filter((c) => !owned.has(c.id));
+      if (!locked.length) continue;
+      const pick = locked[Math.floor(Math.random() * locked.length)];
+      const { error: unlockError } = await s.admin.rpc("unlock_chroma", { p_user: s.user.id, p_card: row.card, p_chroma: pick.id });
+      if (unlockError) {
+        console.error("unlock_chroma failed:", unlockError.code);
+        continue;
+      }
+      owned.add(pick.id);
+      unlocked.set(row.card, owned);
+    }
+  }
   // Discord announcements go out after the answer: the player does not wait for them.
   after(async () => {
     await celebrate(s.admin, s.user.id, rows.filter((row) => row.outcome === "new").map((row) => row.card), true);
