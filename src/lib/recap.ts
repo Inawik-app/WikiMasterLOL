@@ -1,171 +1,233 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { RARITIES, RARITY_LABEL, type Rarity } from "./card";
+import { BOOSTER_SIZE, isGodPack } from "./booster";
+import { type Card, RARITIES, RARITY_LABEL, type Rarity } from "./card";
 import { cardById } from "./catalogue";
+import { COLOR, type Embed, remoteImage } from "./discord";
 import { essences, isSecret } from "./forge";
 import { playerRank } from "./level";
-import { luck, oddsText, rareCardsPerBooster } from "./luck";
-import { BOOSTER_SIZE } from "./booster";
+import { chanceOfAsGood, oddsText, weeklyBonus } from "./luck";
 import { readAll } from "./supabase/server";
 
-// Server only. What happened in the group over the last seven days, as text for Discord.
+// Server only. What happened in the group over the last seven days, as Discord embeds: one
+// short block per player, luckiest first, and a frame of its own for each god pack.
 
 const RANK_EMOJI = ["⚙️", "🥉", "🥈", "🥇", "💠", "🟢", "💎", "🔮", "🔥", "👑"];
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+// One icon per rarity, close to its colour on the site. The footer of the recap explains them.
+const RARITY_EMOJI: Record<Rarity, string> = {
+  common: "⚪",
+  uncommon: "🟢",
+  rare: "🔵",
+  epic: "🟣",
+  legendary: "🟠",
+  mythic: "🌸",
+  ultimate: "🌟",
+  transcendent: "🌌",
+};
+const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
 // Fewer boosters than this says nothing about luck.
 const MIN_BOOSTERS = 5;
+// shortcut: Discord allows 25 fields and 6,000 characters per message. Past 15 active players
+// the last ones are left out; send a second message if the group ever gets there.
+const MAX_PLAYERS = 15;
 const count = new Intl.NumberFormat("fr-FR");
-const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n > 1 ? many : one}`;
-
-// "1 mythique, 2 légendaires"
-const RARE_WORD: Partial<Record<Rarity, [string, string]>> = {
-  legendary: ["légendaire", "légendaires"],
-  mythic: ["mythique", "mythiques"],
-  ultimate: ["ultime", "ultimes"],
-  transcendent: ["transcendante", "transcendantes"],
-};
-function rareList(rarities: Rarity[]) {
-  const counts = new Map<Rarity, number>();
-  for (const r of rarities) counts.set(r, (counts.get(r) ?? 0) + 1);
-  return [...counts].map(([r, n]) => plural(n, ...RARE_WORD[r]!)).join(", ");
-}
-const dayFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" });
-
-export type Recap = { title: string; sections: { name: string; value: string }[] };
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+const rarest = (a: Rarity, b: Rarity) => RARITIES.indexOf(b) - RARITIES.indexOf(a);
 
 // A table added by a later migration may not exist yet: the recap then goes without it.
-const orEmpty = <Row>(rows: Promise<Row[]>) => rows.catch(() => [] as Row[]);
+const orNull = <Row>(rows: Promise<Row[]>) => rows.catch(() => null);
 
-export async function weeklyRecap(admin: SupabaseClient, now = new Date()): Promise<Recap> {
+// The Monday of the week, as "2026-12-28": what the bonus of a week is recorded under.
+function mondayOf(now: Date) {
+  return new Date(now.getTime() - ((now.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
+}
+
+// `preview` only reads: no bonus is paid and nothing is purged.
+export async function weeklyRecap(admin: SupabaseClient, preview = false, now = new Date()): Promise<Embed[]> {
   const since = new Date(now.getTime() - WEEK).toISOString();
-  const [{ data: profiles }, rows, discoveries, draws, gifts] = await Promise.all([
+  const [{ data: profiles }, rows, discoveries, draws, gifts, gains] = await Promise.all([
     admin.from("profiles").select("id, username"),
     // ponytail: reads every collection row of every player. Fine for a group of friends, once
     // a week; count in SQL if the game grows.
     readAll<{ user_id: string; card_id: string; first_obtained_at: string }>((from, to) =>
       admin.from("collection").select("user_id, card_id, first_obtained_at").order("user_id").order("card_id").range(from, to),
     ),
-    readAll<{ card_id: string; username: string }>((from, to) =>
-      admin.from("discoveries").select("card_id, username").gte("first_obtained_at", since).order("card_id").range(from, to),
+    readAll<{ card_id: string }>((from, to) =>
+      admin.from("discoveries").select("card_id").gte("first_obtained_at", since).order("card_id").range(from, to),
     ),
-    orEmpty(
-      readAll<{ user_id: string; rarity: Rarity }>((from, to) =>
-        admin.from("draws").select("user_id, rarity").gte("drawn_at", since).order("drawn_at").order("card_id").range(from, to),
-      ),
+    readAll<{ user_id: string; card_id: string; rarity: Rarity; drawn_at: string }>((from, to) =>
+      admin
+        .from("draws")
+        .select("user_id, card_id, rarity, drawn_at")
+        .gte("drawn_at", since)
+        .order("drawn_at")
+        .order("user_id")
+        .order("card_id")
+        .range(from, to),
     ),
-    orEmpty(
-      readAll<{ from_id: string; cards: number; essence: number }>((from, to) =>
-        admin.from("gifts").select("from_id, cards, essence").gte("given_at", since).order("given_at").range(from, to),
+    readAll<{ from_id: string; cards: number; essence: number }>((from, to) =>
+      admin.from("gifts").select("from_id, cards, essence").gte("given_at", since).order("given_at").range(from, to),
+    ),
+    orNull(
+      readAll<{ user_id: string; amount: number }>((from, to) =>
+        admin
+          .from("essence_gains")
+          .select("user_id, amount")
+          .gte("gained_at", since)
+          .order("gained_at")
+          .order("user_id")
+          .range(from, to),
       ),
     ),
   ]);
-  // The draw log may be younger than the week: luck then only covers the part it saw.
-  const { data: firstDraw } = await admin.from("draws").select("drawn_at").order("drawn_at").limit(1);
-  const logStart = firstDraw?.[0]?.drawn_at as string | undefined;
-  const partial = logStart !== undefined && logStart > since;
 
-  // Old draws are of no use any more.
-  await admin.from("draws").delete().lt("drawn_at", new Date(now.getTime() - 8 * WEEK).toISOString());
+  // Old rows are of no use any more.
+  if (!preview) {
+    const old = new Date(now.getTime() - 8 * WEEK).toISOString();
+    await Promise.all([
+      admin.from("draws").delete().lt("drawn_at", old),
+      admin.from("essence_gains").delete().lt("gained_at", old),
+    ]);
+  }
 
   const cards = cardById();
   const players = (profiles ?? []).map((profile) => {
     const mine = rows.filter((row) => row.user_id === profile.id);
-    const drawn = draws.filter((draw) => draw.user_id === profile.id);
+    const drawn = draws.filter((draw) => draw.user_id === profile.id).map((draw) => draw.rarity);
     const given = gifts.filter((gift) => gift.from_id === profile.id);
+    // Cards that joined the collection this week, whatever their source (booster, forge, seal,
+    // gift), rarest first.
+    const gained = mine
+      .filter((row) => row.first_obtained_at >= since)
+      .flatMap((row) => cards.get(row.card_id) ?? [])
+      .sort((a, b) => rarest(a.rarity, b.rarity));
     const boosters = Math.round(drawn.length / BOOSTER_SIZE);
-    const rare = drawn.filter((draw) => isSecret(draw.rarity)).length;
     return {
+      id: profile.id as string,
       name: profile.username as string,
       total: mine.length,
-      gained: mine.filter((row) => row.first_obtained_at >= since).length,
-      // Cards from legendary up that joined the collection this week, whatever their source
-      // (booster, forge, seal, gift), rarest first.
-      gainedRare: mine
-        .filter((row) => row.first_obtained_at >= since)
-        .map((row) => cards.get(row.card_id)?.rarity)
-        .filter((rarity): rarity is Rarity => rarity !== undefined && isSecret(rarity))
-        .sort((a, b) => RARITIES.indexOf(b) - RARITIES.indexOf(a)),
+      gained: gained.length,
+      best: gained[0] as Card | undefined,
+      drawn,
       boosters,
-      rare,
-      ...luck(rare, boosters),
+      chance: boosters >= MIN_BOOSTERS ? chanceOfAsGood(drawn) : null,
+      essence: gains?.filter((gain) => gain.user_id === profile.id).reduce((sum, gain) => sum + gain.amount, 0),
       givenCards: given.reduce((sum, gift) => sum + gift.cards, 0),
       givenEssence: given.reduce((sum, gift) => sum + gift.essence, 0),
     };
   });
 
-  // Luck: the player whose week was the least likely, on the good side and on the bad side.
-  const played = players.filter((p) => p.boosters >= MIN_BOOSTERS);
-  const luckiest = [...played].sort((a, b) => a.atLeast - b.atLeast)[0];
-  const unluckiest = [...played].filter((p) => p !== luckiest).sort((a, b) => a.atMost - b.atMost)[0];
-  const score = (p: (typeof players)[number]) =>
-    `${plural(p.rare, "carte légendaire ou plus rare", "cartes légendaires ou plus rares")} en ${plural(p.boosters, "booster", "boosters")}, pour ${decimal.format(p.expected)} attendues`;
-  const luckLines = [
-    luckiest && `🍀 **${luckiest.name}** · ${score(luckiest)}. Faire aussi bien ou mieux : ${oddsText(luckiest.atLeast)}.`,
-    unluckiest && `💀 **${unluckiest.name}** · ${score(unluckiest)}. Faire aussi mal ou pire : ${oddsText(unluckiest.atMost)}.`,
-  ].filter(Boolean);
+  // The bonus evens luck out: the less lucky the week, the more essence.
+  let bonuses = new Map(players.map((p) => [p.id, weeklyBonus(p.chance)]));
+  if (!preview) {
+    const { data, error } = await admin.rpc("grant_weekly_bonus", {
+      p_week: mondayOf(now),
+      p_users: [...bonuses.keys()],
+      p_amounts: [...bonuses.values()],
+    });
+    if (error) console.error("grant_weekly_bonus failed:", error.code);
+    // Only what was really paid is announced.
+    bonuses = new Map(((data ?? []) as { player: string; bonus: number }[]).map((row) => [row.player, row.bonus]));
+  }
+
+  // Luckiest first; then those who opened too few boosters to tell.
+  const active = players
+    .filter((p) => p.boosters > 0)
+    .sort((a, b) => (a.chance ?? 2) - (b.chance ?? 2) || b.boosters - a.boosters);
+  const ranked = active.filter((p) => p.chance !== null);
+  const resting = players.filter((p) => p.boosters === 0);
+
+  const icon = (p: (typeof players)[number]) =>
+    p.chance === null ? "💤" : p === ranked[0] ? "🍀" : p === ranked.at(-1) ? "💀" : "🎲";
+  const block = (p: (typeof players)[number]) => {
+    const { rank, label } = playerRank(p.total);
+    const bonus = bonuses.get(p.id);
+    return {
+      name: `${icon(p)} ${p.name} · ${p.chance === null ? "trop peu de boosters" : oddsText(p.chance)}`,
+      value: [
+        RARITIES.map((rarity) => [rarity, p.drawn.filter((r) => r === rarity).length] as const)
+          .filter(([, n]) => n > 0)
+          .map(([rarity, n]) => `${RARITY_EMOJI[rarity]} ${count.format(n)}`)
+          .join("  "),
+        p.best && `🏆 **${p.best.name}** (${RARITY_LABEL[p.best.rarity].toLowerCase()})`,
+        [
+          p.essence !== undefined && `✨ ${essences(p.essence)} ${p.essence > 1 ? "gagnées" : "gagnée"}`,
+          bonus && `⚖️ +${count.format(bonus)} de compensation`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        `${RANK_EMOJI[rank - 1]} ${label} · ${plural(p.total, "carte", "cartes")}${p.gained ? ` (+${count.format(p.gained)})` : ""}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    };
+  };
 
   // Generosity: cards first, essence to break ties.
   const generous = players
     .filter((p) => p.givenCards || p.givenEssence)
     .sort((a, b) => b.givenCards - a.givenCards || b.givenEssence - a.givenEssence)[0];
+  const found = discoveries.filter((d) => {
+    const card = cards.get(d.card_id);
+    return card && isSecret(card.rarity);
+  }).length;
+  const opened = active.reduce((sum, p) => sum + p.boosters, 0);
+  const star = active.flatMap((p) => p.best ?? []).sort((a, b) => rarest(a.rarity, b.rarity))[0];
 
-  const table = [...players]
-    .sort((a, b) => b.total - a.total)
-    .map((p) => {
-      const { rank, label } = playerRank(p.total);
-      return `${RANK_EMOJI[rank - 1]} **${p.name}** · ${label} · ${plural(p.total, "carte", "cartes")}${p.gained ? ` (+${count.format(p.gained)}${p.gainedRare.length ? `, dont ${rareList(p.gainedRare)}` : ""})` : ""}`;
+  const fields = active.slice(0, MAX_PLAYERS).map(block);
+  if (resting.length) {
+    const amounts = [...new Set(resting.flatMap((p) => bonuses.get(p.id) ?? []))];
+    const names = resting.map((p) => p.name).join(", ");
+    fields.push({
+      name: "💤 Au repos",
+      value:
+        (names.length > 900 ? `${names.slice(0, 900)}…` : names) +
+        (amounts.length === 1 ? `\n⚖️ +${count.format(amounts[0])} de compensation${resting.length > 1 ? " chacun" : ""}` : ""),
     });
-  const found = discoveries
-    .flatMap((d) => {
-      const card = cards.get(d.card_id);
-      return card && isSecret(card.rarity) ? [{ card, by: d.username }] : [];
-    })
-    .sort((a, b) => RARITIES.indexOf(b.card.rarity) - RARITIES.indexOf(a.card.rarity));
+  }
 
-  // Discord cuts a field at 1,024 characters.
-  const fit = (lines: string[], empty: string) => {
-    let text = "";
-    for (const line of lines) {
-      if (text.length + line.length > 980) return `${text}…`;
-      text += `${line}\n`;
-    }
-    return text || empty;
-  };
-
-  return {
+  const main: Embed = {
     title: "La semaine à la forge",
-    sections: [
-      {
-        name: "La chance de la semaine",
-        value:
-          (partial && luckLines.length ? `Boosters enregistrés depuis le ${dayFormat.format(new Date(logStart!))} seulement.
-` : "") +
-            fit(luckLines as string[], "") ||
-          `Personne n'a ouvert au moins ${MIN_BOOSTERS} boosters cette semaine : pas assez pour parler de chance.`,
-      },
-      {
-        name: "Le calcul",
-        value: `Un booster contient en moyenne ${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(rareCardsPerBooster())} carte légendaire ou plus rare, soit une tous les ${Math.round(1 / rareCardsPerBooster())} boosters. La chance compare ce que chacun a tiré à cette moyenne (loi de Poisson).`,
-      },
-      {
-        name: "Le plus généreux",
-        value: generous
-          ? `🎁 **${generous.name}** · ${[
-              generous.givenCards > 0 && plural(generous.givenCards, "carte donnée", "cartes données"),
-              generous.givenEssence > 0 && `${essences(generous.givenEssence)} ${generous.givenEssence > 1 ? "offertes" : "offerte"}`,
-            ]
-              .filter(Boolean)
-              .join(" et ")}.`
-          : "Aucun don cette semaine.",
-      },
-      { name: "Collections", value: fit(table, "Aucun joueur pour l'instant.") },
-      {
-        name: "Découvertes de la semaine",
-        value: fit(
-          found.map((f) => `${f.card.name} · ${RARITY_LABEL[f.card.rarity]} · par ${f.by}`),
-          "Aucune carte secrète découverte cette semaine.",
-        ),
-      },
-    ],
+    description: [
+      opened
+        ? `**${plural(opened, "booster ouvert", "boosters ouverts")}** · **${plural(found, "carte secrète découverte", "cartes secrètes découvertes")}**`
+        : "Aucun booster ouvert cette semaine.",
+      generous &&
+        `🎁 Le plus généreux : **${generous.name}** (${[
+          generous.givenCards > 0 && plural(generous.givenCards, "carte", "cartes"),
+          generous.givenEssence > 0 && essences(generous.givenEssence),
+        ]
+          .filter(Boolean)
+          .join(" et ")})`,
+      ranked.length > 0 &&
+        "-# À côté de chaque nom : la chance de faire aussi bien ou mieux avec autant de boosters, toutes raretés comptées.",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    color: star ? COLOR[star.rarity] : 0xc8a45c,
+    thumbnail: remoteImage(star),
+    fields,
+    footer: { text: RARITIES.map((rarity) => `${RARITY_EMOJI[rarity]} ${RARITY_LABEL[rarity]}`).join("  ") },
   };
+
+  // The five cards of a booster are written together, with the same time.
+  const boosters = Map.groupBy(draws, (draw) => `${draw.user_id} ${draw.drawn_at}`);
+  const godPacks = [...boosters.values()]
+    .filter((booster) => isGodPack(booster.map((draw) => draw.rarity)))
+    .slice(0, 5)
+    .map((booster): Embed => {
+      const pack = booster.sort((a, b) => rarest(a.rarity, b.rarity));
+      return {
+        title: "🌌 God pack de la semaine",
+        description: [
+          `**${players.find((p) => p.id === pack[0].user_id)?.name ?? "Un joueur"}**, ${dayFormat.format(new Date(pack[0].drawn_at))}`,
+          ...pack.map((draw) => `${RARITY_EMOJI[draw.rarity]} ${cards.get(draw.card_id)?.name ?? "Carte retirée"}`),
+        ].join("\n"),
+        color: COLOR.transcendent,
+        thumbnail: remoteImage(cards.get(pack[0].card_id)),
+      };
+    });
+
+  return [main, ...godPacks];
 }

@@ -46,7 +46,7 @@ Seules entrées utilisateur : le pseudo (longueur et caractères validés côté
 
 Les dons permettent de vider un compte dans un autre : avec une inscription ouverte, quelqu'un peut créer des comptes jetables pour leurs huit boosters de départ et tout donner à son compte principal. Accepté pour un groupe d'amis ; à fermer (liste d'invités, ou don réservé aux comptes anciens) si le jeu s'ouvre.
 
-`/api/recap` n'est pas une page : elle refuse tout appel sans `CRON_SECRET`, que seul Vercel Cron envoie.
+`/api/recap` n'est pas une page : elle refuse tout appel sans `CRON_SECRET`, que seul Vercel Cron envoie. Elle verse aussi la compensation d'essence, une seule fois par semaine quel que soit le nombre d'appels ; `?preview` renvoie le message sans rien verser ni publier.
 
 `DISCORD_WEBHOOK_URL` est un secret : qui l'a peut écrire dans le salon. Côté serveur uniquement.
 

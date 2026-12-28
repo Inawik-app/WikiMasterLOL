@@ -3,7 +3,7 @@
 import type { User } from "@supabase/supabase-js";
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { claimSeal, forgeCard, openBooster, type OpenedCard, pickChroma, serverTime, setFavorite } from "@/app/actions";
-import { boosterStock, MAX_STOCK } from "@/lib/booster";
+import { boosterStock, isGodPack, MAX_STOCK } from "@/lib/booster";
 import { RARITIES, RARITY_LABEL, type Rarity } from "@/lib/card";
 import { essences, essenceWord, isSecret } from "@/lib/forge";
 import { nextSealMilestone, PRICE, SEAL_CYCLE, SEAL_STEPS, sealReward, SECRET_RARITIES } from "@/lib/forge";
@@ -167,18 +167,13 @@ export function BoosterForge() {
     </button>
   );
 
-  // Wears a chroma of a card on the bench, unlocking it with the pick its duplicate just earned.
+  // Wears a chroma of a card on the bench, or takes it off when it is the one worn.
   const wearOnBench = async (cardId: string, chromaId: number) => {
     if (!pack) return;
     const update = (opened: OpenedCard): OpenedCard => {
       if (opened.card.id !== cardId || !opened.chromas) return opened;
       const c = opened.chromas;
-      const next = c.chroma === chromaId ? undefined : chromaId;
-      const isNew = next !== undefined && !c.unlocked.includes(next);
-      return {
-        ...opened,
-        chromas: { ...c, chroma: next, unlocked: isNew ? [...c.unlocked, next] : c.unlocked, picks: isNew ? c.picks - 1 : c.picks },
-      };
+      return { ...opened, chromas: { ...c, chroma: c.chroma === chromaId ? undefined : chromaId } };
     };
     const before = pack;
     const after = { ...pack, cards: pack.cards.map(update) };
@@ -215,11 +210,13 @@ export function BoosterForge() {
     : !allRevealed
       ? "Clique sur la carte éclairée pour la retourner."
       : pack.from === "booster"
-        ? gained
-          ? `Booster terminé. Les doublons t'ont rapporté ${essences(gained)}.`
-          : pack.cards.every((c) => c.isNew)
-            ? "Booster terminé. Cinq nouvelles cartes pour ta collection."
-            : "Booster terminé. Tes doublons ont amélioré des cartes de ta collection."
+        ? isGodPack(pack.cards.map((c) => c.card.rarity))
+          ? "God pack ! Une carte de chaque rareté, d'épique à transcendant. Un booster sur cinq mille."
+          : gained
+            ? `Booster terminé. Les doublons t'ont rapporté ${essences(gained)}.`
+            : pack.cards.every((c) => c.isNew)
+              ? "Booster terminé. Cinq nouvelles cartes pour ta collection."
+              : "Booster terminé. Tes doublons ont amélioré des cartes de ta collection."
         : "Une carte de plus dans ta collection.";
 
   // Forge seal: where the player stands in the current 28-day cycle.
@@ -277,12 +274,12 @@ export function BoosterForge() {
                       : opened.rank
                         ? `Doublon · rang ${RANKS[opened.rank - 1]}`
                         : opened.chroma
-                          ? "Doublon · un chroma gagné"
+                          ? "Doublon · un chroma débloqué"
                           : `Doublon · +${essences(opened.essence)}`}
                   </p>
                   {opened.chromas && (
                     <button type="button" className="pack__chroma" onClick={() => setZoomed(opened.card)}>
-                      {opened.chromas.picks ? "Choisir le chroma" : "Changer de chroma"}
+                      Changer de chroma
                     </button>
                   )}
                 </li>
@@ -418,7 +415,7 @@ export function BoosterForge() {
           <h2 id="shop-title">Forger avec l&apos;essence</h2>
           <p>
             L&apos;essence vient des doublons : une carte que tu possèdes déjà t&apos;en rend un peu, d&apos;autant plus
-            qu&apos;elle est rare. Deux exceptions : le doublon d&apos;un skin à chromas te donne un chroma à choisir, et
+            qu&apos;elle est rare. Deux exceptions : le doublon d&apos;un skin à chromas débloque un de ses chromas au hasard, et
             celui d&apos;un skin « héros de guerre » fait monter son rang.
           </p>
           <p>

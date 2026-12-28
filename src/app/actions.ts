@@ -3,10 +3,10 @@
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FaceCard } from "@/components/CardFace";
-import { drawBooster, ESSENCE } from "@/lib/booster";
+import { drawBooster, ESSENCE, isGodPack } from "@/lib/booster";
 import { type Chroma, RARITIES, type Rarity } from "@/lib/card";
 import { cardById, cardPool, toFaceCard, toListCard } from "@/lib/catalogue";
-import { announceCardRank, announceDiscovery, announceGift, announceSeal } from "@/lib/discord";
+import { announceCardRank, announceDiscovery, announceGift, announceGodPack, announceSeal } from "@/lib/discord";
 import { CHROMA_PRICE, isSecret, nextSealMilestone, PRICE, sealReward, SECRET_RARITIES } from "@/lib/forge";
 import { adminClient, currentUser, readAll } from "@/lib/supabase/server";
 import { chancePerBooster, oddsText } from "@/lib/luck";
@@ -81,12 +81,35 @@ function randomMissing(rarity: Rarity, owned: Set<string>) {
   return missing.length ? missing[Math.floor(Math.random() * missing.length)] : null;
 }
 
+type ChromaRow = { card_id: string; chromas: number[]; chroma: number | null; chroma_picks: number };
+
+// Turns every chroma earned by a duplicate into a random one the player does not have yet, and
+// wears it. Updates `rows` to match. A failure leaves the pick for the next call.
+// shortcut: one request per chroma, normally one or two per booster. Only the first visit of a
+// player with old unspent picks makes more; group them in SQL if that ever becomes common.
+async function spendPicks(admin: SupabaseClient, userId: string, rows: ChromaRow[]) {
+  await Promise.all(
+    rows.map(async (row) => {
+      while (row.chroma_picks > 0) {
+        const locked = (cardById().get(row.card_id)?.chromas ?? []).filter((c) => !row.chromas.includes(c.id));
+        if (!locked.length) return;
+        const { id } = locked[Math.floor(Math.random() * locked.length)];
+        const { error } = await admin.rpc("unlock_chroma", { p_user: userId, p_card: row.card_id, p_chroma: id });
+        if (error) return console.error("unlock_chroma failed:", error.code);
+        row.chromas = [...row.chromas, id];
+        row.chroma = id;
+        row.chroma_picks--;
+      }
+    }),
+  );
+}
+
 // --- Boosters ----------------------------------------------------------------
 
-// `rank` is set when a duplicate raised the rank of a ranked skin, `chroma` when it earned a
-// chroma to pick; otherwise a duplicate gives `essence`.
+// `rank` is set when a duplicate raised the rank of a ranked skin, `chroma` when it
+// unlocked a chroma; otherwise a duplicate gives `essence`.
 // `fav`: a duplicate of a card the player had already marked as a favourite.
-// `chromas`: when the duplicate earned a chroma, everything the bench needs to let it be chosen.
+// `chromas`: when the duplicate unlocked a chroma, everything the bench needs to show and change it.
 export type OpenedCard = {
   card: FaceCard;
   isNew: boolean;
@@ -94,7 +117,7 @@ export type OpenedCard = {
   rank?: number;
   chroma?: boolean;
   fav?: boolean;
-  chromas?: { options: Chroma[]; unlocked: number[]; chroma?: number; picks: number };
+  chromas?: { options: Chroma[]; unlocked: number[]; chroma?: number };
 };
 export type BoosterResult = { ok: true; cards: OpenedCard[] } | Failure<"empty">;
 
@@ -121,32 +144,11 @@ export async function openBooster(): Promise<BoosterResult> {
   }
 
   const rows = data as { card: string; outcome: "new" | "essence" | "rank" | "chroma"; level: number | null }[];
-  // A duplicate that earned a chroma unlocks a random one still locked, and wears it at once.
-  // The pick is spent by unlock_chroma, so no choice is left pending for the player.
-  const chromaRows = rows.filter((row) => row.outcome === "chroma");
-  if (chromaRows.length) {
-    const { data: have } = await s.admin
-      .from("collection")
-      .select("card_id, chromas")
-      .eq("user_id", s.user.id)
-      .in("card_id", chromaRows.map((row) => row.card));
-    const unlocked = new Map((have ?? []).map((c) => [c.card_id as string, new Set<number>(c.chromas as number[])]));
-    for (const row of chromaRows) {
-      const owned = unlocked.get(row.card) ?? new Set<number>();
-      const locked = (cards.get(row.card)?.chromas ?? []).filter((c) => !owned.has(c.id));
-      if (!locked.length) continue;
-      const pick = locked[Math.floor(Math.random() * locked.length)];
-      const { error: unlockError } = await s.admin.rpc("unlock_chroma", { p_user: s.user.id, p_card: row.card, p_chroma: pick.id });
-      if (unlockError) {
-        console.error("unlock_chroma failed:", unlockError.code);
-        continue;
-      }
-      owned.add(pick.id);
-      unlocked.set(row.card, owned);
-    }
-  }
   // Discord announcements go out after the answer: the player does not wait for them.
   after(async () => {
+    if (isGodPack(drawn.map((d) => d.rarity)) && process.env.DISCORD_WEBHOOK_URL) {
+      await announceGodPack(await usernameOf(s.admin, s.user.id), drawn.map((d) => cards.get(d.id)!));
+    }
     await celebrate(s.admin, s.user.id, rows.filter((row) => row.outcome === "new").map((row) => row.card), true);
     const climbed = rows.filter((row) => row.outcome === "rank" && (row.level ?? 0) >= ANNOUNCED_CARD_RANK);
     if (climbed.length && process.env.DISCORD_WEBHOOK_URL) {
@@ -157,13 +159,14 @@ export async function openBooster(): Promise<BoosterResult> {
   const [, { data: owned }] = await Promise.all([
     // Kept for the weekly recap, which compares each player's draws with the odds.
     s.admin.from("draws").insert(drawn.map((d) => ({ user_id: s.user.id, card_id: d.id, rarity: d.rarity }))),
-    // So that the bench shows the right star on a duplicate, and can offer the chroma it earned.
+    // So that the bench shows the right star on a duplicate, and the chroma it unlocked.
     s.admin
       .from("collection")
       .select("card_id, favorite, chromas, chroma, chroma_picks")
       .eq("user_id", s.user.id)
       .in("card_id", rows.map((row) => row.card)),
   ]);
+  await spendPicks(s.admin, s.user.id, (owned ?? []) as ChromaRow[]);
   return {
     ok: true,
     cards: rows.map((row) => {
@@ -178,7 +181,7 @@ export async function openBooster(): Promise<BoosterResult> {
         chromas: (() => {
           const o = owned?.find((x) => x.card_id === row.card);
           return row.outcome === "chroma" && o && card.chromas?.length
-            ? { options: card.chromas, unlocked: o.chromas as number[], chroma: (o.chroma as number | null) ?? undefined, picks: o.chroma_picks as number }
+            ? { options: card.chromas, unlocked: o.chromas as number[], chroma: (o.chroma as number | null) ?? undefined }
             : undefined;
         })(),
       };
@@ -254,22 +257,14 @@ export async function forgeCard(rarity: Rarity): Promise<PurchaseResult> {
   return pay(s.admin, s.user.id, cardId, rarity);
 }
 
-type OwnedRow = {
-  card_id: string;
-  first_obtained_at: string;
-  favorite: boolean;
-  copies: number;
-  chromas: number[];
-  chroma: number | null;
-  chroma_picks: number;
-};
+type OwnedRow = ChromaRow & { first_obtained_at: string; favorite: boolean; copies: number };
 
 // --- Collection ----------------------------------------------------------------
 
 export type Revealed = { card: FaceCard; by: string };
 // A card owned: when it was first obtained, whether it is a favourite, and its upgrades.
 // `rank` only exists on ranked skins. `options` lists the chromas of a skin that has some;
-// `unlocked` are the ones the player owns, `chroma` the one worn, `picks` the ones left to choose.
+// `unlocked` are the ones the player owns, `chroma` the one worn.
 export type Owned = {
   id: string;
   at: string;
@@ -278,7 +273,6 @@ export type Owned = {
   options?: Chroma[];
   unlocked?: number[];
   chroma?: number;
-  picks?: number;
 };
 export type CollectionState = {
   owned: Owned[];
@@ -315,6 +309,8 @@ export async function collectionState(friendId?: string, withCards = false): Pro
     ),
     s.admin.from("profiles").select("essence").eq("id", s.user.id).single(),
   ]);
+  // Chromas earned before they were drawn at random are drawn now.
+  if (!friendId) await spendPicks(s.admin, s.user.id, owned);
   const cards = cardById();
   const revealed: Revealed[] = [];
   for (const d of discoveries) {
@@ -335,7 +331,6 @@ export async function collectionState(friendId?: string, withCards = false): Pro
         options,
         unlocked: options && row.chromas,
         chroma: (options && row.chroma) ?? undefined,
-        picks: options && row.chroma_picks,
       };
     }),
     revealed,
@@ -349,8 +344,7 @@ export async function collectionState(friendId?: string, withCards = false): Pro
   };
 }
 
-// Wears a chroma on one of the player's skins: one already unlocked, a new one paid with a pick
-// earned from a duplicate, or null to go back to the original look.
+// Wears a chroma on one of the player's skins: one already unlocked, or null to go back to the original look.
 export async function pickChroma(cardId: string, chromaId: number | null): Promise<{ ok: boolean }> {
   const s = await session();
   if (s.failure || typeof cardId !== "string") return { ok: false };
@@ -359,19 +353,14 @@ export async function pickChroma(cardId: string, chromaId: number | null): Promi
     const { error } = await mine.update({ chroma: null }).eq("user_id", s.user.id).eq("card_id", cardId);
     return { ok: !error };
   }
-  // The chroma must be one of this skin's: the database does not know the catalogue.
-  if (!cardById().get(cardId)?.chromas?.some((c) => c.id === chromaId)) return { ok: false };
-  // Already unlocked: just wear it. The filter on `chromas` makes this a no-op otherwise.
+  // The filter on `chromas` makes this a no-op for a chroma that is still locked.
   const { data: worn, error } = await mine
     .update({ chroma: chromaId })
     .eq("user_id", s.user.id)
     .eq("card_id", cardId)
     .contains("chromas", [chromaId])
     .select("card_id");
-  if (error) return { ok: false };
-  if (worn.length) return { ok: true };
-  const { error: locked } = await s.admin.rpc("unlock_chroma", { p_user: s.user.id, p_card: cardId, p_chroma: chromaId });
-  return { ok: !locked };
+  return { ok: !error && worn.length > 0 };
 }
 
 // Buys a chroma with essence, for a skin the player owns, and wears it.

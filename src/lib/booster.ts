@@ -36,6 +36,8 @@ export const LAST_CARD_ODDS: Record<Rarity, number> = {
 // Kept that rare on purpose: more often, it would become the main source of transcendent cards.
 export const GOD_PACK_CHANCE = 1 / 5000;
 export const GOD_PACK: Rarity[] = ["epic", "legendary", "mythic", "ultimate", "transcendent"];
+// Told from the cards alone: an ordinary booster has next to no chance of holding all five.
+export const isGodPack = (rarities: Rarity[]) => GOD_PACK.every((rarity) => rarities.includes(rarity));
 
 // Essence given by a card the player already owns.
 export const ESSENCE: Record<Rarity, number> = {

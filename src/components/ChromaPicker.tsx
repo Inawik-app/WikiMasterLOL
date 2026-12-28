@@ -2,12 +2,12 @@ import { type CSSProperties, useState } from "react";
 import type { Chroma, Rarity } from "@/lib/card";
 import { CHROMA_PRICE, essences } from "@/lib/forge";
 
-export type ChromaState = { options: Chroma[]; unlocked?: number[]; chroma?: number; picks?: number };
+export type ChromaState = { options: Chroma[]; unlocked?: number[]; chroma?: number };
 
 // The chromas of a skin, as swatches. A click only previews one (`onPreview` gives its colours
 // to the card shown above, null for the original look); a button under the swatches then says
-// what confirming does and does it: wear it, unlock it with a pick earned from a duplicate, or
-// buy it with essence when `essence` is given and there is no pick left.
+// what confirming does and does it: wear it, or buy it with
+// essence when `essence` is given.
 // Used inside client components only (it holds the preview).
 export function ChromaPicker({
   rarity,
@@ -49,19 +49,10 @@ export function ChromaPicker({
   const changes = preview !== undefined && preview !== (state.chroma ?? null);
 
   return (
-    <div className="chromas" data-pending={Boolean(state.picks)}>
+    <div className="chromas">
       <p>
-        {state.picks ? (
-          <strong>
-            {state.picks > 1 ? `${state.picks} chromas à choisir` : "Un chroma à choisir"} : clique sur une pastille pour
-            le voir sur la carte, puis confirme.
-          </strong>
-        ) : (
-          <>
-            Chromas : {owned} sur {state.options.length} débloqués. Clique sur une pastille pour la voir sur la carte.
-            Chaque doublon en débloque un{canBuy ? `, ou achète-le pour ${essences(price)} (tu en as ${essences(essence)})` : ""}.
-          </>
-        )}
+        Chromas : {owned} sur {state.options.length} débloqués. Clique sur une pastille pour la voir sur la carte. Chaque
+        doublon en débloque un au hasard{canBuy ? `, ou achète-le pour ${essences(price)} (tu en as ${essences(essence)})` : ""}.
       </p>
       <ul>
         <li>
@@ -112,12 +103,7 @@ export function ChromaPicker({
                 Porter ce chroma
               </button>
             )}
-            {changes && preview !== null && !unlocked && state.picks ? (
-              <button type="button" className="anvil__buy" onClick={() => confirm(() => onWear(preview as number))}>
-                Débloquer avec mon choix
-              </button>
-            ) : null}
-            {changes && preview !== null && !unlocked && !state.picks && canBuy && (
+            {changes && preview !== null && !unlocked && canBuy && (
               <button
                 type="button"
                 className="anvil__buy"
@@ -127,7 +113,7 @@ export function ChromaPicker({
                 {(essence ?? 0) < price ? `Il te faut ${essences(price)}` : `Acheter · ${essences(price)}`}
               </button>
             )}
-            {changes && preview !== null && !unlocked && !state.picks && !canBuy && <span>Verrouillé.</span>}
+            {changes && preview !== null && !unlocked && !canBuy && <span>Verrouillé.</span>}
             <button type="button" className="players__remove" onClick={reset}>
               Annuler
             </button>

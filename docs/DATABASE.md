@@ -18,11 +18,13 @@ Postgres chez Supabase, palier gratuit (500 Mo, mise en pause après 7 jours san
 - `friendships` — une amitié = deux lignes `(user_id, friend_id)`, une dans chaque sens, écrites et supprimées ensemble par le serveur. Pas de demande à accepter.
 - `give` — fonction qui donne des cartes et de l'essence à un ami en une transaction : la ligne de `collection` change de propriétaire. Seul le serveur peut l'appeler.
 - `draws` — chaque carte sortie d’un booster, doublons compris (cinq lignes par booster), pour comparer la semaine d’un joueur aux probabilités ; purgée au-delà de huit semaines. `gifts` — chaque don, avec ses cartes (`card_ids`) et si le receveur l’a vu (`seen`). Écrites par le serveur, lues par le récapitulatif.
+- `essence_gains` — l'essence gagnée en jouant (doublons d'un booster, sceau payé en essence), écrite par `open_booster` et `claim_seal`, pour le récapitulatif ; purgée au-delà de huit semaines. Les dons sont dans `gifts`.
+- `weekly_bonuses` — la compensation d'essence versée chaque dimanche, une ligne par (semaine, joueur) : `grant_weekly_bonus` ne paie jamais deux fois la même semaine. Seul le serveur peut l'appeler.
 - `collection` — une ligne par (joueur, carte). La colonne `copies` reste à 1 : les doublons deviennent de l'essence. `favorite` marque les cartes favorites du joueur ; `first_obtained_at` sert au tri « dernières obtenues ». `card_id` est l'identifiant de la carte dans `src/data/cards.json` : pas de table `cards`, donc pas de clé étrangère dessus.
 
 Supabase renvoie au plus 1 000 lignes par requête : le serveur lit les collections page par page (`readAll` dans `src/app/actions.ts`).
 
-Améliorations d’une carte, sur sa ligne de `collection` : `copies` est le rang d’un skin « héros de guerre » (1 = Fer, 10 = Challenger) ; `chromas` les chromas débloqués, `chroma` celui qui est porté, `chroma_picks` ceux gagnés par un doublon et pas encore choisis. `open_booster` (version à cinq arguments) applique ces règles, `unlock_chroma` dépense un choix, `buy_chroma` paie un chroma en essence.
+Améliorations d’une carte, sur sa ligne de `collection` : `copies` est le rang d’un skin « héros de guerre » (1 = Fer, 10 = Challenger) ; `chromas` les chromas débloqués, `chroma` celui qui est porté, `chroma_picks` ceux gagnés par un doublon et pas encore tirés au hasard (le serveur les dépense aussitôt, `spendPicks` dans `src/app/actions.ts`). `open_booster` (version à cinq arguments) applique ces règles, `unlock_chroma` dépense un choix, `buy_chroma` paie un chroma en essence.
 
 `rate_limits` compte les actions serveur d’un joueur par minute (fonction `rate_limit`).
 
@@ -30,7 +32,7 @@ Améliorations d’une carte, sur sa ligne de `collection` : `copies` est le ran
 
 - Toute clé étrangère est indexée.
 - Les contraintes (unicité de `(user_id, card_id)`, non nul, compteur ≥ 1) sont dans la base.
-- Pas de requête dans une boucle : l'écriture d'un booster est un seul `upsert` groupé.
+- Pas de requête dans une boucle : l'écriture d'un booster est un seul `upsert` groupé. Exception : `spendPicks`, une requête par chroma gagné (un ou deux par booster au plus en pratique).
 - Requêtes paramétrées uniquement (le client Supabase le fait).
 - Tables et colonnes en `snake_case`, tables au pluriel sauf `collection`.
 - Suppression définitive ; supprimer un compte supprime sa collection en cascade.

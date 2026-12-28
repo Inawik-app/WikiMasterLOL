@@ -64,8 +64,8 @@ export function Catalogue({
   const [favOnly, setFavOnly] = useState(false);
   // A chroma being previewed on the opened card: its colours, null for the original look.
   const [preview, setPreview] = useState<string[] | null | undefined>(undefined);
-  // Collection filters for chromas: skins that have some, and skins with a chroma to choose.
-  const [chromaFilter, setChromaFilter] = useState<"all" | "skins" | "pending">("all");
+  // Collection filter: only the skins that have chromas.
+  const [chromasOnly, setChromasOnly] = useState(false);
   const [sort, setSort] = useState<"rarity" | "recent" | "name">("rarity");
   const [buying, setBuying] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -130,15 +130,12 @@ export function Catalogue({
       if (it.kind === "secret") return source === "all" && type === "all" && !q && !mine && !foundOnly;
       if (source !== "all" && TYPE_SOURCE[it.card.type] !== source) return false;
       if (mine ? !it.owned || (favOnly && !it.fav) : foundOnly && !it.found) return false;
-      if (mine && chromaFilter === "skins" && !it.options) return false;
-      if (mine && chromaFilter === "pending" && !it.picks) return false;
+      if (mine && chromasOnly && !it.options) return false;
       // Picking a gift: the cards the friend already has cannot be given, so they are not shown.
       if (select?.blocked.has(it.card.id)) return false;
       return (type === "all" || it.card.type === type) && (!q || searchIndex.get(it.key)!.includes(q));
     });
-  }, [items, searchIndex, source, type, query, mine, foundOnly, favOnly, chromaFilter, select?.blocked]);
-  // Chromas earned by duplicates and not chosen yet, all skins together.
-  const pendingChromas = state?.owned.reduce((sum, o) => sum + (o.picks ?? 0), 0) ?? 0;
+  }, [items, searchIndex, source, type, query, mine, foundOnly, favOnly, chromasOnly, select?.blocked]);
 
   const rarityCount = useMemo(() => {
     const counts = Object.fromEntries(RARITIES.map((r) => [r, 0])) as Record<Rarity, number>;
@@ -227,17 +224,11 @@ export function Catalogue({
   const patchOwned = (id: string, changes: Partial<Owned>) =>
     setState((s) => s && { ...s, owned: s.owned.map((o) => (o.id === id ? { ...o, ...changes } : o)) });
 
-  // Wears a chroma, unlocking it first if a pick is left. Clicking the one worn takes it off.
+  // Wears a chroma already unlocked. Clicking the one worn takes it off.
   const wear = async (item: CardItem, chromaId: number) => {
-    const unlocked = item.unlocked ?? [];
     const next = item.chroma === chromaId ? null : chromaId;
-    const isNew = next !== null && !unlocked.includes(next);
     setNotice(null);
-    const changes = {
-      chroma: next ?? undefined,
-      unlocked: isNew ? [...unlocked, next] : unlocked,
-      picks: isNew ? (item.picks ?? 0) - 1 : item.picks,
-    };
+    const changes = { chroma: next ?? undefined };
     setOpened({ ...item, ...changes });
     patchOwned(item.card.id, changes);
     const result = await pickChroma(item.card.id, next).catch(() => ({ ok: false }));
@@ -248,7 +239,7 @@ export function Catalogue({
     }
   };
 
-  // A locked chroma, with no pick left: it can be bought with essence, after a word of warning.
+  // A locked chroma can be bought with essence.
   // The picker shows the price and asks for a click on « Acheter » first: no second question.
   const purchaseChroma = async (item: CardItem, chromaId: number) => {
     setNotice(null);
@@ -283,7 +274,7 @@ export function Catalogue({
               key={opened.card.id}
               onPreview={setPreview}
               rarity={opened.card.rarity}
-              state={{ options: opened.options, unlocked: opened.unlocked, chroma: opened.chroma, picks: opened.picks }}
+              state={{ options: opened.options, unlocked: opened.unlocked, chroma: opened.chroma }}
               essence={state.essence}
               onWear={(id) => wear(opened, id)}
               onBuy={(id) => purchaseChroma(opened, id)}
@@ -457,28 +448,14 @@ export function Catalogue({
               <button
                 type="button"
                 className="switch"
-                aria-pressed={chromaFilter === "skins"}
+                aria-pressed={chromasOnly}
                 onClick={() => {
-                  setChromaFilter(chromaFilter === "skins" ? "all" : "skins");
+                  setChromasOnly(!chromasOnly);
                   setLimit(PAGE);
                 }}
               >
                 <span className="switch__track" aria-hidden="true" />
                 Skins à chromas
-              </button>
-            )}
-            {!friend && pendingChromas > 0 && (
-              <button
-                type="button"
-                className="switch switch--pending"
-                aria-pressed={chromaFilter === "pending"}
-                onClick={() => {
-                  setChromaFilter(chromaFilter === "pending" ? "all" : "pending");
-                  setLimit(PAGE);
-                }}
-              >
-                <span className="switch__track" aria-hidden="true" />
-                {pendingChromas > 1 ? `${pendingChromas} chromas à choisir` : "1 chroma à choisir"}
               </button>
             )}
           </div>
@@ -530,17 +507,11 @@ export function Catalogue({
                 >
                   <CardFace card={item.card} />
                 </button>
-                {/* A skin with chromas says so on its corner: the colours of the one worn, and a
-                    glowing mark when a chroma is waiting to be chosen. */}
+                {/* A skin with chromas says so on its corner: the colours of the one worn. */}
                 {item.owned && item.options && (
                   <span
                     className="card__chroma"
-                    data-pending={Boolean(item.picks) && !friend}
-                    title={
-                      item.picks && !friend
-                        ? "Un chroma à choisir"
-                        : `Chromas : ${item.unlocked?.length ?? 0} sur ${item.options.length}`
-                    }
+                    title={`Chromas : ${item.unlocked?.length ?? 0} sur ${item.options.length}`}
                     style={
                       {
                         "--chroma-a": lookOf(item).colors?.[0] ?? "transparent",

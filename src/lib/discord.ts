@@ -1,12 +1,14 @@
 import { type Card, RARITY_LABEL, type Rarity } from "./card";
+import { GOD_PACK_CHANCE } from "./booster";
 import { essences } from "./forge";
+import { oddsText } from "./luck";
 
 // Server only. Announcements go to the group's Discord server through a webhook: one URL, set
 // in DISCORD_WEBHOOK_URL, and no bot to host. Without it, nothing is sent.
 // ponytail: a webhook can only post. Slash commands would need a Discord application with an
 // interactions endpoint (a route on this site), not a bot process.
 
-const COLOR: Record<Rarity, number> = {
+export const COLOR: Record<Rarity, number> = {
   common: 0x8d979c,
   uncommon: 0x58b97e,
   rare: 0x4b8df5,
@@ -17,16 +19,22 @@ const COLOR: Record<Rarity, number> = {
   transcendent: 0xc8f6ff,
 };
 
-type Embed = {
+export type Embed = {
   title: string;
   description?: string;
   color?: number;
   thumbnail?: { url: string };
+  image?: { url: string };
   fields?: { name: string; value: string }[];
+  footer?: { text: string };
 };
 
+// Emblems are local files of the site: Discord could not fetch them.
+export const remoteImage = (card?: Pick<Card, "image">) =>
+  card?.image.startsWith("https://") ? { url: card.image } : undefined;
+
 // Never throws and never waits long: an announcement must not break or slow down the game.
-async function post(embed: Embed) {
+async function post(...embeds: Embed[]) {
   const url = process.env.DISCORD_WEBHOOK_URL;
   if (!url) return;
   try {
@@ -34,7 +42,7 @@ async function post(embed: Embed) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // No mention can ping anyone: the names come from Discord profiles.
-      body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
+      body: JSON.stringify({ embeds, allowed_mentions: { parse: [] } }),
       signal: AbortSignal.timeout(3000),
     });
   } catch {
@@ -60,8 +68,7 @@ Une carte ${RARITY_LABEL[card.rarity].toLowerCase()} dans un booster : ${odds.ra
 Cette carte-là précisément : ${odds.card}.`
         : ""),
     color: COLOR[card.rarity],
-    // Emblems are local files of the site: Discord could not fetch them.
-    thumbnail: card.image.startsWith("https://") ? { url: card.image } : undefined,
+    thumbnail: remoteImage(card),
   });
 }
 
@@ -81,7 +88,7 @@ export function announceSeal(player: string, day: number, card: Pick<Card, "name
       ? `**${player}** a tenu ${day} jours et repart avec **${card.name}** (${RARITY_LABEL[card.rarity]}).`
       : `**${player}** a tenu ${day} jours. Il avait déjà toutes les cartes de ce palier : le sceau l'a payé en essence.`,
     color: card ? COLOR[card.rarity] : undefined,
-    thumbnail: card?.image.startsWith("https://") ? { url: card.image } : undefined,
+    thumbnail: remoteImage(card ?? undefined),
   });
 }
 
@@ -91,10 +98,26 @@ export function announceCardRank(player: string, card: Pick<Card, "name" | "imag
     title: `${card.name} · rang ${rank}`,
     description: `**${player}** a monté cette carte au rang **${rank}**.`,
     color: 0x7fb0ff,
-    thumbnail: card.image.startsWith("https://") ? { url: card.image } : undefined,
+    thumbnail: remoteImage(card),
   });
 }
 
-export function postRecap(recap: { title: string; sections: { name: string; value: string }[] }) {
-  return post({ title: recap.title, color: 0xc8a45c, fields: recap.sections });
+// A player opened a god pack. `cards` goes from the least rare to the rarest, shown in large.
+export function announceGodPack(player: string, cards: Pick<Card, "name" | "rarity" | "image">[]) {
+  return post({
+    title: "🌌 GOD PACK 🌌",
+    description: [
+      `**${player}** vient d'ouvrir un god pack : une carte de chaque rareté, d'épique à transcendant !`,
+      "",
+      ...cards.map((card) => `**${card.name}** · ${RARITY_LABEL[card.rarity]}`),
+      "",
+      `${oddsText(GOD_PACK_CHANCE)} à chaque booster.`,
+    ].join("\n"),
+    color: COLOR.transcendent,
+    image: remoteImage(cards.at(-1)),
+  });
+}
+
+export function postRecap(recap: Embed[]) {
+  return post(...recap);
 }

@@ -861,19 +861,7 @@
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
     pointer-events: none;
   }
-  /* A chroma to choose: a full ember disc, impossible to miss. */
-  .card__chroma[data-pending="true"] {
-    border-color: white;
-    background: var(--color-ember);
-    animation: chroma-call 1.6s ease-in-out infinite;
-  }
-  @keyframes chroma-call {
-    50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-ember) 45%, transparent), 0 1px 4px rgb(0 0 0 / 0.9); }
-  }
-  .switch--pending {
-    color: var(--color-ember);
-  }
-  /* On the bench: the duplicate earned a chroma, here is where to choose it. */
+  /* On the bench: the duplicate unlocked a chroma, here is where to change it. */
   .pack__chroma {
     justify-self: center;
     margin-top: 0.5rem;
@@ -883,10 +871,6 @@
     background: var(--color-ember);
     font-weight: 600;
     color: var(--color-forge-950);
-    animation: chroma-call 1.6s ease-in-out infinite;
-  }
-  .chromas[data-pending="true"] strong {
-    color: var(--color-ember);
   }
   /* The original look, as a swatch: the card’s own brass. */
   .chromas__swatch--original {
