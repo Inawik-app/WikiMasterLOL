@@ -4,7 +4,7 @@
 
 ## Le projet en deux phrases
 
-Jeu de collection de cartes League of Legends dans l'esprit de Wikimaster : on ouvre des boosters, on complète sa collection de champions, skins et cartes de l'univers Runeterra. Usage privé, Yanis et quelques amis. Stade : prototype (rien de déployé).
+Jeu de collection de cartes League of Legends dans l'esprit de Wikimaster : on ouvre des boosters, on complète sa collection de champions, skins et cartes de l'univers Runeterra. Usage privé, Yanis et quelques amis. Stade : en ligne et utilisé par le groupe (https://wiki-master-lol.vercel.app).
 
 ## Stack
 
@@ -21,7 +21,7 @@ TypeScript · Next.js 16 (App Router, React 19) · Tailwind 4 · Supabase (Auth 
 | Build | `npm run build` |
 | Régénérer le catalogue de cartes | `npm run cards` |
 | Clés Supabase en local | copier `.env.example` vers `.env.local` et le remplir |
-| Déployer | push sur `main` (Vercel, pas encore relié) |
+| Déployer | push sur `main` : Vercel met en production tout seul. Migration SQL à faire appliquer avant si le code en dépend |
 
 ## Où trouver quoi
 
