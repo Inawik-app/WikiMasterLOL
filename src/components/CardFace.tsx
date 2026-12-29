@@ -22,7 +22,7 @@ export const lookProps = (look?: Look) => ({
 
 // Riot’s copies on Data Dragon, for a champion or a skin, when CommunityDragon fails.
 const DD = "https://ddragon.leagueoflegends.com/cdn/img/champion";
-export const ddLoading = (card: FaceCard) => (card.dd ? `${DD}/loading/${card.dd}.jpg` : undefined);
+export const ddLoading = (card: Pick<FaceCard, "dd">) => (card.dd ? `${DD}/loading/${card.dd}.jpg` : undefined);
 // The centred cut of the splash, as on CommunityDragon: the champion stays clear of the text.
 export const ddSplash = (card: FaceCard) => (card.dd ? `${DD}/centered/${card.dd}.jpg` : undefined);
 

@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test",
-    "cards": "node scripts/build-cards.ts"
+    "cards": "node scripts/build-cards.ts && node scripts/build-skin-lines.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

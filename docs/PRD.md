@@ -29,7 +29,9 @@ Ouvre des boosters de cartes League of Legends et complète ta collection avant 
 | Autres annonces Discord | récompense du sceau récupérée ; skin « héros de guerre » monté au rang Diamant ou plus ; god pack ouvert (ses cinq cartes, la plus rare en grand) | — |
 | Probabilités affichées | un « ? » à côté du texte de la forge ouvre la table des chances par rareté (cartes 1 à 4, dernière carte, god pack) | les nombres viennent de `src/lib/booster.ts`, ceux du tirage |
 | Historique des boosters | en bas de la page Boosters, les boosters ouverts ces deux derniers mois, du plus récent au plus ancien : date, les cinq cartes, celles de légendaire et plus mises en avant | lu dans `draws` (purgée au-delà de huit semaines) |
-| Ordre des pages | Boosters en accueil (`/`), puis Collection, puis Catalogue | — |
+| Ordre des pages | Boosters en accueil (`/`), puis Collection, Albums, Catalogue et Amis | — |
+| Albums | page « Albums » : les cartes groupées en cinq familles, quatre sceaux par album, et en accueil les albums à quelques cartes d’un sceau | règles ci-dessous ; la progression et les gains sont calculés côté serveur |
+| Avis de recherche | jusqu’à trois cartes recherchées par joueur, vues par ses amis dans l’onglet « Avis de recherche » de la page Albums | règles ci-dessous |
 | Catalogue | parcourir toutes les cartes, filtrer celles que le groupe a découvertes, acheter avec l'essence | une carte secrète non trouvée reste une silhouette |
 | Collection | page à part : uniquement les cartes qu'il possède, mêmes filtres ; tri par rareté (par défaut), dernières obtenues ou ordre alphabétique ; cartes favorites (étoile, filtre) | le compteur « x sur total » est juste |
 | Amis | page « Amis » : ajouter un joueur du jeu (immédiat, réciproque, sans demande), le retirer, ouvrir sa collection | la collection d'un ami affiche ses cartes en lecture seule |
@@ -140,6 +142,17 @@ Tout est réglé dans `src/lib/forge.ts`.
 
 - **Secret.** Les cartes en dessous de légendaire sont toujours visibles, éteintes tant qu'on ne les possède pas. À partir de légendaire, une carte reste une silhouette mystère jusqu'à ce qu'un joueur du groupe la trouve ; elle est alors révélée à tous, avec le nom de celui qui l'a découverte. Les cartes secrètes non découvertes ne sont jamais envoyées au navigateur.
 - **Sceau de forge.** Un point par jour où l'on ouvre au moins un booster (jour compté à l'heure de Paris). La jauge ne se vide jamais. Sur chaque cycle de 28 jours : une carte mythique au jour 14, une ultime au jour 21, une transcendante au jour 28, toujours une carte que le joueur n'a pas. S'il les a toutes, il reçoit le prix de forge en essence.
+
+## Albums et avis de recherche (décidé le 2026-12-29)
+
+Réglé dans `src/lib/albums.ts`.
+
+- **Familles** : champions (le champion, ses skins, ses compétences, les récits et vidéos qui ne parlent que de lui), univers de skins (`src/data/skin-lines.json`), régions, sets de TFT, équipes e-sport. Un album a au moins cinq cartes ; une carte peut être dans plusieurs albums.
+- **Sceaux** : Bronze à 25 %, Argent à 50 %, Or à 75 %, Maître à 100 %. L’essence dépend de la taille de l’album : 1, 3, 6 et 20 essences par carte de l’album (Maître Yi, 27 cartes : 30, 80, 160, 540). Simulé : environ deux tiers de ce que rapportent les doublons.
+- Un sceau gagné le reste, même si une carte est donnée ensuite. Ceux déjà atteints au lancement sont affichés mais pas payés.
+- **À portée de main** : les quatre albums à cinq cartes ou moins d’un sceau qui paient le mieux par carte, deux au plus par famille.
+- **Avis de recherche** : trois cartes au plus, seulement des cartes que quelqu’un du groupe a déjà trouvées. L’avis disparaît tout seul quand la carte arrive, avec une annonce Discord.
+- **Doublon recherché** : en ouvrant un booster, un doublon qu’un ami recherche peut lui être donné ; le joueur garde sa carte mais rend ce que le doublon lui avait apporté (essence, rang ou chroma). Depuis le panneau des avis, c’est sa propre carte qu’il donne.
 
 ## Chromas et rangs (décidé le 2026-10-13)
 

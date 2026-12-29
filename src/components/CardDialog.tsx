@@ -78,7 +78,10 @@ export function CardDialog({
     if (card && !dialog.current?.open) dialog.current?.showModal();
   }, [card]);
 
+  // The browser reports a closing a moment late: when another card was opened in between, that
+  // report is about the previous one and must not empty the dialog.
   const close = () => {
+    if (dialog.current?.open) return;
     setArtOnly(false);
     onClose();
   };

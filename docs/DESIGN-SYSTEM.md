@@ -78,6 +78,9 @@ Angles presque vifs : rayon de 2 à 4 px partout, jamais de pilule. Ombres port�
 - **Réserve** (`stock`) : huit cellules hexagonales, allumées en cyan quand un booster est prêt.
 - **Sceau de forge** (`seal`) : un rail qui se remplit de lumière hextech, une gemme à chaque palier.
 - **Boutique de forge** (`shop`) : un bouton par rareté secrète, avec sa gemme et son prix.
+- **Jauge** (`gauge`) : barre hextech ; ses crans marquent les sceaux d'album.
+- **Sceau d'album** (`album-seal`) : hexagone frappé dans son métal (bronze, argent, or, hextech pour Maître), simple contour tant qu'il n'est pas gagné. Son nom est toujours écrit ou lu par les lecteurs d'écran.
+- **Avis de recherche** (`notice`) : plaque de laiton tenue par un clou, la carte au centre.
 - **Enclume** (`anvil`) : `<dialog>` natif qui présente la carte ouverte. Deux mises en page :
   - carte à icône ou à image carrée : la grande carte à gauche, le texte à droite ;
   - grande illustration (`anvil--wide`) : l'œuvre entière, non recadrée, remplit la fenêtre ; le texte est posé sur son bord droit et un bouton « Masquer le texte » le range. Sur téléphone le texte passe dessous. Une carte encadrée y montre aussi sa miniature, pour qu'on voie bordure et signature.

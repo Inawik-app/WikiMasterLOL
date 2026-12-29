@@ -6,6 +6,7 @@ import { UserMenu } from "./UserMenu";
 const PAGES = [
   ["boosters", "/", "Boosters"],
   ["collection", "/collection", "Collection"],
+  ["albums", "/albums", "Albums"],
   ["catalogue", "/catalogue", "Catalogue"],
   ["amis", "/amis", "Amis"],
 ] as const;

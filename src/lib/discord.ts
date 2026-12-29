@@ -80,6 +80,18 @@ export function announceGift(from: string, to: string, cards: number, essence: n
   return post({ title: "Un cadeau à la forge", description: `**${from}** offre ${parts.join(" et ")} à **${to}**.` });
 }
 
+// A card a player had put up as wanted is now theirs. `giver` when a friend gave it.
+export function announceWantedFound(player: string, card: Pick<Card, "name" | "rarity" | "image">, giver?: string) {
+  return post({
+    title: `Avis de recherche · ${card.name} retrouvée`,
+    description: giver
+      ? `**${giver}** donne à **${player}** la carte que tout le monde cherchait.`
+      : `**${player}** a fini par mettre la main dessus.`,
+    color: COLOR[card.rarity],
+    thumbnail: remoteImage(card),
+  });
+}
+
 // A player collects a reward of the forge seal (days 14, 21 and 28 of each cycle).
 export function announceSeal(player: string, day: number, card: Pick<Card, "name" | "rarity" | "image"> | null) {
   return post({

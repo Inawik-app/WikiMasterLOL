@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FaceCard } from "@/components/CardFace";
+import { type Album, buildAlbums } from "./albums";
 import { type Card, RARITIES, type Rarity } from "./card";
 import { isSecret } from "./forge";
 import type { Pool } from "./booster";
@@ -29,6 +30,14 @@ let byId: Map<string, Card> | undefined;
 export function cardById(): Map<string, Card> {
   byId ??= new Map(allCards().map((c) => [c.id, c]));
   return byId;
+}
+
+let albums: Map<string, Album> | undefined;
+export function albumById(): Map<string, Album> {
+  albums ??= new Map(
+    buildAlbums(allCards(), JSON.parse(readFileSync(join(process.cwd(), "src/data/skin-lines.json"), "utf8"))).map((a) => [a.id, a]),
+  );
+  return albums;
 }
 
 let pool: Pool | undefined;

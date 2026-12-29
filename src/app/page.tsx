@@ -8,10 +8,10 @@ export default function Boosters() {
       <SiteHeader current="boosters" />
       <header className="masthead">
         <h1>La forge</h1>
-        <p className="masthead__lede">
+        <div className="masthead__lede">
           Un booster se recharge toutes les heures, huit en réserve au plus. Cinq cartes, la dernière au moins rare.{" "}
           <OddsHelp />
-        </p>
+        </div>
       </header>
       <BoosterForge />
     </main>

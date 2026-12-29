@@ -6,19 +6,15 @@ import { type CardType, RARITIES, RARITY_LABEL, type Rarity, type Source, SOURCE
 import { essences, isSecret, PRICE, SECRET_RARITIES } from "@/lib/forge";
 import { RANKS } from "@/lib/upgrades";
 import { createClient } from "@/lib/supabase/client";
+import { fold } from "@/lib/text";
 import { CardDialog } from "./CardDialog";
 import { ChromaPicker } from "./ChromaPicker";
 import { CardFace, cardClass, cardLabel, type FaceCard, type Look, lookProps } from "./CardFace";
 import { Gem, GemDefs } from "./Gem";
+import { WantedButton } from "./WantedButton";
 
 const PAGE = 60;
 const TYPES = Object.keys(TYPE_LABEL) as CardType[];
-// Lowercase and strip accents, so "ecu" finds "Écu".
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
 
 const count = new Intl.NumberFormat("fr-FR");
 
@@ -295,6 +291,14 @@ export function Catalogue({
           </button>
           <p>Tu as {essences(state.essence)}.</p>
         </>
+      )}
+      {!opened.owned && state.wanted && (
+        <WantedButton
+          key={opened.card.id}
+          cardId={opened.card.id}
+          wanted={state.wanted.includes(opened.card.id)}
+          onChange={refresh}
+        />
       )}
       {notice && <p role="alert">{notice}</p>}
     </div>

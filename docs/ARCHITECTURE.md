@@ -35,6 +35,7 @@ Meraki est la source la plus fragile (bénévole, parfois en retard de plusieurs
 | Réserve de boosters et enregistrement du tirage | fonction SQL `open_booster` |
 | Lecture du catalogue côté serveur | `src/lib/catalogue.ts` |
 | Prix en essence, cartes secrètes, sceau de forge | `src/lib/forge.ts`, appelé par les Server Actions |
+| Albums (contenu, sceaux, récompenses) | `src/lib/albums.ts` ; univers de skins : `scripts/build-skin-lines.ts` → `src/data/skin-lines.json` |
 | Collection des joueurs | table Postgres `collection` |
 
 ## 3. Pourquoi est-ce construit ainsi ?

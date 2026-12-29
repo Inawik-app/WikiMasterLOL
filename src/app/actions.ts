@@ -2,11 +2,12 @@
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FaceCard } from "@/components/CardFace";
+import type { FaceCard, Look } from "@/components/CardFace";
+import { type Family, MAX_WANTED, SEALS, sealPay, sealsReached } from "@/lib/albums";
 import { drawBooster, ESSENCE, isGodPack } from "@/lib/booster";
-import { type Chroma, RARITIES, type Rarity } from "@/lib/card";
-import { cardById, cardPool, toFaceCard, toListCard } from "@/lib/catalogue";
-import { announceCardRank, announceDiscovery, announceGift, announceGodPack, announceSeal } from "@/lib/discord";
+import { type Card, type Chroma, RARITIES, type Rarity } from "@/lib/card";
+import { albumById, cardById, cardPool, toFaceCard, toListCard } from "@/lib/catalogue";
+import { announceCardRank, announceDiscovery, announceGift, announceGodPack, announceSeal, announceWantedFound } from "@/lib/discord";
 import { CHROMA_PRICE, isSecret, nextSealMilestone, PRICE, sealReward, SECRET_RARITIES } from "@/lib/forge";
 import { adminClient, currentUser, readAll } from "@/lib/supabase/server";
 import { chancePerBooster, oddsText } from "@/lib/luck";
@@ -104,11 +105,116 @@ async function spendPicks(admin: SupabaseClient, userId: string, rows: ChromaRow
   );
 }
 
+// Takes down the notices of this player whose card has just reached their collection (the
+// database marks them), and tells the group. `giver`: the friend who gave the card.
+async function closeWanted(admin: SupabaseClient, userId: string, giver?: string) {
+  const { data } = await admin.from("wanted").delete().eq("user_id", userId).not("found_at", "is", null).select("card_id");
+  if (!data?.length || !process.env.DISCORD_WEBHOOK_URL) return;
+  const player = await usernameOf(admin, userId);
+  for (const { card_id } of data) {
+    const card = cardById().get(card_id);
+    if (card) await announceWantedFound(player, card, giver);
+  }
+}
+
+// An album seal just won: the album, the seal (0 to 3) and the essence it paid.
+export type FreshSeal = { album: string; seal: number; amount: number };
+
+// Writes down and pays every album seal reached and not recorded yet. `have` counts the cards
+// owned in each album, `seals` the seals won, `fresh` those of this very call.
+// The first time, the seals a player already had are recorded without being paid, except those
+// owed to `justGot`, the cards of the booster just opened.
+// Null when it cannot be done (migration 0014 not applied): albums must not break a booster.
+// shortcut: friends could pass the same cards around, each collecting the seals of an album.
+// Count only the cards a player drew themselves if the group ever does that.
+async function settleSeals(admin: SupabaseClient, userId: string, justGot: string[] = []) {
+  try {
+    const [owned, stored, profile] = await Promise.all([
+      ownedIds(admin, userId),
+      readAll<{ album: string; seal: number }>((from, to) =>
+        admin.from("album_seals").select("album, seal").eq("user_id", userId).order("album").order("seal").range(from, to),
+      ),
+      admin.from("profiles").select("albums_ready").eq("id", userId).single(),
+    ]);
+    if (profile.error) throw new Error("could not read the profile");
+    const known = new Set(stored.map((row) => `${row.album}/${row.seal}`));
+    const record = async (cards: Set<string>, paid: boolean): Promise<FreshSeal[]> => {
+      const due: { album: string; seal: number; amount: number }[] = [];
+      for (const album of albumById().values()) {
+        const total = album.cards.length;
+        const reached = sealsReached(album.cards.filter((c) => cards.has(c.id)).length, total);
+        for (let seal = 0; seal < reached; seal++) {
+          if (!known.has(`${album.id}/${seal}`)) due.push({ album: album.id, seal, amount: paid ? sealPay(seal, total) : 0 });
+        }
+      }
+      if (paid && !due.length) return [];
+      const { data, error } = await admin.rpc("record_album_seals", {
+        p_user: userId,
+        p_albums: due.map((d) => d.album),
+        p_seals: due.map((d) => d.seal),
+        p_amounts: due.map((d) => d.amount),
+      });
+      if (error) throw new Error("could not record the seals");
+      for (const d of due) known.add(`${d.album}/${d.seal}`);
+      return (data as { album_id: string; seal_index: number; amount: number }[]).map((row) => ({
+        album: albumById().get(row.album_id)!.name,
+        seal: row.seal_index,
+        amount: row.amount,
+      }));
+    };
+    if (!profile.data.albums_ready) await record(new Set([...owned].filter((id) => !justGot.includes(id))), false);
+    const fresh = await record(owned, true);
+    return { owned, fresh, seals: known };
+  } catch (error) {
+    console.error("settleSeals failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+type Friend = { id: string; username: string };
+
+// Among duplicates just drawn, those a friend has put up as wanted, with who wants them. Each is
+// written down as an offer with what the duplicate gave, so that `giveDuplicate` can take it back.
+async function wantedDuplicates(admin: SupabaseClient, userId: string, rows: { card: string; outcome: string }[]) {
+  const wanted = new Map<string, Friend[]>();
+  const duplicates = rows.filter((row) => row.outcome !== "new");
+  if (!duplicates.length) return wanted;
+  const { data } = await admin
+    .from("wanted")
+    .select("user_id, card_id")
+    .in("card_id", duplicates.map((row) => row.card))
+    .is("found_at", null)
+    .neq("user_id", userId);
+  if (!data?.length) return wanted;
+  const friends = await friendIds(admin, userId).catch(() => new Set<string>());
+  const asked = data.filter((row) => friends.has(row.user_id));
+  if (!asked.length) return wanted;
+  const offers = duplicates.filter((row) => asked.some((a) => a.card_id === row.card));
+  const [{ data: names }, { error }] = await Promise.all([
+    admin.from("profiles").select("id, username").in("id", asked.map((a) => a.user_id)),
+    admin.from("duplicate_offers").upsert(
+      offers.map((row) => ({
+        user_id: userId,
+        card_id: row.card,
+        outcome: row.outcome,
+        essence: row.outcome === "essence" ? ESSENCE[cardById().get(row.card)!.rarity] : 0,
+      })),
+    ),
+  ]);
+  if (error) return wanted;
+  for (const row of asked) {
+    const username = names?.find((n) => n.id === row.user_id)?.username ?? "Un ami";
+    wanted.set(row.card_id, [...(wanted.get(row.card_id) ?? []), { id: row.user_id, username }]);
+  }
+  return wanted;
+}
+
 // --- Boosters ----------------------------------------------------------------
 
 // `rank` is set when a duplicate raised the rank of a ranked skin, `chroma` when it
 // unlocked a chroma; otherwise a duplicate gives `essence`.
 // `fav`: a duplicate of a card the player had already marked as a favourite.
+// `wantedBy`: a duplicate that friends are looking for; the player gives it or keeps what it gave.
 // `chromas`: when the duplicate unlocked a chroma, everything the bench needs to show and change it.
 export type OpenedCard = {
   card: FaceCard;
@@ -117,9 +223,12 @@ export type OpenedCard = {
   rank?: number;
   chroma?: boolean;
   fav?: boolean;
-  chromas?: { options: Chroma[]; unlocked: number[]; chroma?: number };
+  wantedBy?: Friend[];
+  given?: string; // set by the bench: the friend this duplicate went to
+  chromas?: WornChromas;
 };
-export type BoosterResult = { ok: true; cards: OpenedCard[] } | Failure<"empty">;
+export type WornChromas = { options: Chroma[]; unlocked: number[]; chroma?: number };
+export type BoosterResult = { ok: true; cards: OpenedCard[]; seals: FreshSeal[] } | Failure<"empty">;
 
 // Opens one booster. Nothing from the browser decides the content: the cards are drawn here,
 // and the database checks the stock and records them in one go.
@@ -150,13 +259,15 @@ export async function openBooster(): Promise<BoosterResult> {
       await announceGodPack(await usernameOf(s.admin, s.user.id), drawn.map((d) => cards.get(d.id)!));
     }
     await celebrate(s.admin, s.user.id, rows.filter((row) => row.outcome === "new").map((row) => row.card), true);
+    await closeWanted(s.admin, s.user.id);
     const climbed = rows.filter((row) => row.outcome === "rank" && (row.level ?? 0) >= ANNOUNCED_CARD_RANK);
     if (climbed.length && process.env.DISCORD_WEBHOOK_URL) {
       const player = await usernameOf(s.admin, s.user.id);
       for (const row of climbed) await announceCardRank(player, cards.get(row.card)!, RANKS[row.level! - 1]);
     }
   });
-  const [, { data: owned }] = await Promise.all([
+  const news = rows.filter((row) => row.outcome === "new").map((row) => row.card);
+  const [, { data: owned }, wanted, albums] = await Promise.all([
     // Kept for the weekly recap, which compares each player's draws with the odds.
     s.admin.from("draws").insert(drawn.map((d) => ({ user_id: s.user.id, card_id: d.id, rarity: d.rarity }))),
     // So that the bench shows the right star on a duplicate, and the chroma it unlocked.
@@ -165,10 +276,14 @@ export async function openBooster(): Promise<BoosterResult> {
       .select("card_id, favorite, chromas, chroma, chroma_picks")
       .eq("user_id", s.user.id)
       .in("card_id", rows.map((row) => row.card)),
+    wantedDuplicates(s.admin, s.user.id, rows),
+    news.length ? settleSeals(s.admin, s.user.id, news) : null,
   ]);
-  await spendPicks(s.admin, s.user.id, (owned ?? []) as ChromaRow[]);
+  // A chroma earned by a duplicate a friend wants waits for the player's choice.
+  await spendPicks(s.admin, s.user.id, ((owned ?? []) as ChromaRow[]).filter((row) => !wanted.has(row.card_id)));
   return {
     ok: true,
+    seals: albums?.fresh ?? [],
     cards: rows.map((row) => {
       const card = cards.get(row.card)!;
       return {
@@ -178,9 +293,10 @@ export async function openBooster(): Promise<BoosterResult> {
         rank: row.outcome === "rank" ? (row.level ?? undefined) : undefined,
         chroma: row.outcome === "chroma" || undefined,
         fav: owned?.some((o) => o.card_id === row.card && o.favorite) || undefined,
+        wantedBy: wanted.get(row.card),
         chromas: (() => {
           const o = owned?.find((x) => x.card_id === row.card);
-          return row.outcome === "chroma" && o && card.chromas?.length
+          return row.outcome === "chroma" && !wanted.has(row.card) && o && card.chromas?.length
             ? { options: card.chromas, unlocked: o.chromas as number[], chroma: (o.chroma as number | null) ?? undefined }
             : undefined;
         })(),
@@ -215,6 +331,7 @@ export async function claimSeal(): Promise<SealResult> {
   }
   after(async () => {
     await celebrate(s.admin, s.user.id, [cardId]);
+    await closeWanted(s.admin, s.user.id);
     if (process.env.DISCORD_WEBHOOK_URL) {
       await announceSeal(await usernameOf(s.admin, s.user.id), day, cardId ? cardById().get(cardId)! : null);
     }
@@ -234,7 +351,10 @@ async function pay(admin: SupabaseClient, userId: string, cardId: string, rarity
     console.error("spend_essence failed:", error.code);
     return { ok: false, reason: "unavailable" };
   }
-  after(() => celebrate(admin, userId, [cardId]));
+  after(async () => {
+    await celebrate(admin, userId, [cardId]);
+    await closeWanted(admin, userId);
+  });
   return { ok: true, card: toFaceCard(cardById().get(cardId)!) };
 }
 
@@ -283,6 +403,8 @@ export type CollectionState = {
   // Every card at least one player of the group owns.
   discovered: string[];
   essence: number;
+  // The cards this player has put up as wanted. Null when notices are not available.
+  wanted: string[] | null;
 };
 
 // What this player may see. Secret cards nobody has found are not sent at all, so they cannot
@@ -293,7 +415,7 @@ export async function collectionState(friendId?: string, withCards = false): Pro
   const s = await session();
   if (s.failure) return null;
   if (friendId && !(await friendIds(s.admin, s.user.id)).has(friendId)) return null;
-  const [owned, discoveries, profile] = await Promise.all([
+  const [owned, discoveries, profile, wanted] = await Promise.all([
     readAll<OwnedRow>((from, to) =>
       s.admin
         .from("collection")
@@ -308,6 +430,7 @@ export async function collectionState(friendId?: string, withCards = false): Pro
       s.admin.from("discoveries").select("card_id, username").order("card_id").range(from, to),
     ),
     s.admin.from("profiles").select("essence").eq("id", s.user.id).single(),
+    s.admin.from("wanted").select("card_id").eq("user_id", s.user.id).is("found_at", null),
   ]);
   // Chromas earned before they were drawn at random are drawn now.
   if (!friendId) await spendPicks(s.admin, s.user.id, owned);
@@ -341,6 +464,7 @@ export async function collectionState(friendId?: string, withCards = false): Pro
         })
       : undefined,     discovered: discoveries.map((d) => d.card_id),
     essence: profile.data?.essence ?? 0,
+    wanted: wanted.data?.map((row) => row.card_id as string) ?? null,
   };
 }
 
@@ -499,7 +623,10 @@ export async function giveToFriend(friendId: string, cardIds: string[], essence:
   await s.admin
     .from("gifts")
     .insert({ from_id: s.user.id, to_id: friendId, cards: cards.length, essence: amount, card_ids: cards });
-  after(() => announceGift(name(s.user.id), name(friendId), cards.length, amount));
+  after(async () => {
+    await announceGift(name(s.user.id), name(friendId), cards.length, amount);
+    await closeWanted(s.admin, friendId, name(s.user.id));
+  });
   return { ok: true };
 }
 
@@ -559,6 +686,173 @@ export async function boosterHistory(): Promise<OpenedBooster[] | null> {
   // Least rare first, as on the bench.
   for (const booster of boosters) booster.cards.sort((x, y) => RARITIES.indexOf(x.rarity) - RARITIES.indexOf(y.rarity));
   return boosters;
+}
+
+// --- Albums --------------------------------------------------------------------
+
+export type Cover = Pick<FaceCard, "image" | "dd" | "icon">;
+export type AlbumSummary = {
+  id: string;
+  family: Family;
+  name: string;
+  have: number;
+  total: number;
+  seals: number; // how many are won, 0 to 4
+  cover?: Cover;
+};
+export type WantedCard = { card: FaceCard; pinnedAt: string };
+export type FriendWanted = { friend: Friend; card: FaceCard; have: boolean };
+export type AlbumsState = {
+  albums: AlbumSummary[];
+  fresh: FreshSeal[];
+  // Null when notices are not available: the page then leaves them out.
+  wanted: { mine: WantedCard[]; friends: FriendWanted[] } | null;
+};
+
+// The art of an album: its champion or its team, else the rarest card the player owns in it,
+// else a card everybody may see.
+function coverOf(cards: Card[], owned: Set<string>): Cover | undefined {
+  const open = cards.filter((c) => owned.has(c.id) || !isSecret(c.rarity));
+  const rarest = (list: Card[]) =>
+    list.reduce<Card | undefined>((a, b) => (a && RARITIES.indexOf(a.rarity) >= RARITIES.indexOf(b.rarity) ? a : b), undefined);
+  const card =
+    open.find((c) => c.type === "champion" || c.type === "team") ??
+    rarest(open.filter((c) => owned.has(c.id) && !c.icon)) ??
+    open.find((c) => !c.icon) ??
+    open[0];
+  return card && { image: card.image, dd: card.dd, icon: card.icon };
+}
+
+// Every album with the player's progress, the seals just won, and the wanted notices.
+export async function albumsState(): Promise<AlbumsState | "unavailable" | null> {
+  const s = await session();
+  if (s.failure) return s.failure === "signed-out" ? null : "unavailable";
+  const settled = await settleSeals(s.admin, s.user.id);
+  const owned = settled?.owned ?? (await ownedIds(s.admin, s.user.id));
+  const albums = [...albumById().values()].map((album): AlbumSummary => {
+    const have = album.cards.filter((c) => owned.has(c.id)).length;
+    const total = album.cards.length;
+    // A seal won stays won, even if a card was given away or the album grew since.
+    const seals = settled
+      ? SEALS.filter((_, seal) => settled.seals.has(`${album.id}/${seal}`)).length
+      : sealsReached(have, total);
+    return { id: album.id, family: album.family, name: album.name, have, total, seals, cover: coverOf(album.cards, owned) };
+  });
+  return { albums, fresh: settled?.fresh ?? [], wanted: await wantedBoard(s.admin, s.user.id, owned) };
+}
+
+async function wantedBoard(admin: SupabaseClient, userId: string, owned: Set<string>): Promise<AlbumsState["wanted"]> {
+  const friends = await friendIds(admin, userId);
+  const [{ data, error }, { data: names }] = await Promise.all([
+    admin
+      .from("wanted")
+      .select("user_id, card_id, pinned_at")
+      .in("user_id", [userId, ...friends])
+      .is("found_at", null)
+      .order("pinned_at"),
+    admin.from("profiles").select("id, username").in("id", [...friends]),
+  ]);
+  if (error) return null;
+  const board: NonNullable<AlbumsState["wanted"]> = { mine: [], friends: [] };
+  for (const row of data) {
+    const card = cardById().get(row.card_id);
+    if (!card) continue; // left the catalogue since
+    if (row.user_id === userId) board.mine.push({ card: toListCard(card), pinnedAt: row.pinned_at });
+    else {
+      const username = names?.find((n) => n.id === row.user_id)?.username ?? "Un ami";
+      board.friends.push({ friend: { id: row.user_id, username }, card: toListCard(card), have: owned.has(card.id) });
+    }
+  }
+  return board;
+}
+
+// One place of an album: a card, or a secret one nobody has found, of which only the rarity is told.
+export type AlbumSlot = { card: FaceCard; owned: boolean; look?: Look } | { card?: undefined; rarity: Rarity };
+
+export async function albumCards(albumId: string): Promise<AlbumSlot[] | null> {
+  const s = await session();
+  const album = typeof albumId === "string" ? albumById().get(albumId) : undefined;
+  if (s.failure || !album) return null;
+  type Row = { card_id: string; copies: number; chroma: number | null };
+  // The ids travel in the address of the request: a hundred at a time keeps it short.
+  const ids = album.cards.map((c) => c.id);
+  const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
+  const secret = album.cards.filter((c) => isSecret(c.rarity)).map((c) => c.id);
+  const [mine, found] = await Promise.all([
+    Promise.all(
+      parts.map((part) => s.admin.from("collection").select("card_id, copies, chroma").eq("user_id", s.user.id).in("card_id", part)),
+    ),
+    s.admin.from("discoveries").select("card_id").in("card_id", secret),
+  ]);
+  if (found.error || mine.some((m) => m.error)) return null;
+  const rows = new Map(mine.flatMap((m) => m.data as Row[]).map((row) => [row.card_id, row]));
+  const known = new Set(found.data.map((row) => row.card_id));
+  return album.cards.map((card) => {
+    const row = rows.get(card.id);
+    if (!row && isSecret(card.rarity) && !known.has(card.id)) return { rarity: card.rarity };
+    const look = row && {
+      rank: isRanked(card) ? row.copies : undefined,
+      colors: isRanked(card) ? undefined : card.chromas?.find((c) => c.id === row.chroma)?.colors,
+    };
+    return { card: toListCard(card), owned: Boolean(row), look };
+  });
+}
+
+// --- Wanted notices --------------------------------------------------------------
+
+export type WantedResult = { ok: true } | Failure<"too-many" | "owned" | "undiscovered">;
+
+// Puts a card up as wanted, or takes the notice down. Only cards somebody in the group has
+// found: nobody could give the others, and a secret one must not be guessed by its id.
+export async function setWanted(cardId: string, wanted: boolean): Promise<WantedResult> {
+  const s = await session();
+  if (s.failure) return { ok: false, reason: s.failure };
+  if (typeof cardId !== "string" || !cardById().has(cardId)) return { ok: false, reason: "undiscovered" };
+  if (wanted !== true) {
+    const { error } = await s.admin.from("wanted").delete().eq("user_id", s.user.id).eq("card_id", cardId);
+    return error ? { ok: false, reason: "unavailable" } : { ok: true };
+  }
+  const { data: found } = await s.admin.from("discoveries").select("card_id").eq("card_id", cardId).limit(1);
+  if (!found?.length) return { ok: false, reason: "undiscovered" };
+  const { error } = await s.admin.rpc("pin_wanted", { p_user: s.user.id, p_card: cardId, p_max: MAX_WANTED });
+  if (!error) return { ok: true };
+  if (error.message.includes("too_many")) return { ok: false, reason: "too-many" };
+  if (error.message.includes("already_owned")) return { ok: false, reason: "owned" };
+  console.error("pin_wanted failed:", error.code);
+  return { ok: false, reason: "unavailable" };
+}
+
+// Gives a friend the duplicate just drawn that they want. What it had given is taken back; the
+// player keeps their own card.
+export async function giveDuplicate(cardId: string, friendId: string): Promise<{ ok: true } | Failure<"gone">> {
+  const s = await session();
+  if (s.failure) return { ok: false, reason: s.failure };
+  if (typeof cardId !== "string" || typeof friendId !== "string" || !UUID.test(friendId)) return { ok: false, reason: "gone" };
+  const { error } = await s.admin.rpc("give_duplicate", { p_from: s.user.id, p_to: friendId, p_card: cardId });
+  if (error) {
+    if (/no_offer|not_friends|not_wanted|already_owned|spent/.test(error.message)) return { ok: false, reason: "gone" };
+    console.error("give_duplicate failed:", error.code);
+    return { ok: false, reason: "unavailable" };
+  }
+  after(async () => closeWanted(s.admin, friendId, await usernameOf(s.admin, s.user.id)));
+  return { ok: true };
+}
+
+// Keeps what a wanted duplicate gave. When it was a chroma, it is drawn now and returned.
+export async function keepDuplicate(cardId: string): Promise<{ chromas?: WornChromas }> {
+  const s = await session();
+  const card = typeof cardId === "string" ? cardById().get(cardId) : undefined;
+  if (s.failure || !card) return {};
+  await s.admin.from("duplicate_offers").delete().eq("user_id", s.user.id).eq("card_id", cardId);
+  const { data } = await s.admin
+    .from("collection")
+    .select("card_id, chromas, chroma, chroma_picks")
+    .eq("user_id", s.user.id)
+    .eq("card_id", cardId);
+  const rows = (data ?? []) as ChromaRow[];
+  if (!card.chromas?.length || !rows[0]?.chroma_picks) return {};
+  await spendPicks(s.admin, s.user.id, rows);
+  return { chromas: { options: card.chromas, unlocked: rows[0].chromas, chroma: rows[0].chroma ?? undefined } };
 }
 
 // --- Account -------------------------------------------------------------------

@@ -44,6 +44,8 @@ Seules entrées utilisateur : le pseudo (longueur et caractères validés côté
 
 ## Limitation des abus
 
+Albums : le contenu d'un album ne révèle, pour une carte secrète que personne n'a trouvée, que sa rareté. Les sceaux et leur essence sont calculés par le serveur. Des amis pourraient se prêter les mêmes cartes pour toucher chacun les sceaux d'un album : accepté pour un groupe d'amis.
+
 Les dons permettent de vider un compte dans un autre : avec une inscription ouverte, quelqu'un peut créer des comptes jetables pour leurs huit boosters de départ et tout donner à son compte principal. Accepté pour un groupe d'amis ; à fermer (liste d'invités, ou don réservé aux comptes anciens) si le jeu s'ouvre.
 
 `/api/recap` n'est pas une page : elle refuse tout appel sans `CRON_SECRET`, que seul Vercel Cron envoie. Elle verse aussi la compensation d'essence, une seule fois par semaine quel que soit le nombre d'appels ; `?preview` renvoie le message sans rien verser ni publier.

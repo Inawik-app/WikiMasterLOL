@@ -2,7 +2,8 @@
 
 import type { User } from "@supabase/supabase-js";
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
-import { claimSeal, forgeCard, openBooster, type OpenedCard, pickChroma, serverTime, setFavorite } from "@/app/actions";
+import { claimSeal, forgeCard, type FreshSeal, giveDuplicate, keepDuplicate, openBooster, type OpenedCard, pickChroma, serverTime, setFavorite } from "@/app/actions";
+import { SEALS } from "@/lib/albums";
 import { boosterStock, isGodPack, MAX_STOCK } from "@/lib/booster";
 import { RARITIES, RARITY_LABEL, type Rarity } from "@/lib/card";
 import { essences, essenceWord, isSecret } from "@/lib/forge";
@@ -27,7 +28,11 @@ const FAILURE: Record<string, string> = {
 };
 
 // What is laid out on the bench, and where it came from.
-type Pack = { cards: OpenedCard[]; from: "booster" | "seal" | "forge" };
+type Pack = { cards: OpenedCard[]; from: "booster" | "seal" | "forge"; seals: FreshSeal[] };
+
+// What a duplicate brought, as said on the buttons.
+const keptGain = (opened: OpenedCard) =>
+  opened.rank ? `le rang ${RANKS[opened.rank - 1]}` : opened.chroma ? "le chroma" : `les ${essences(opened.essence)}`;
 
 const count = new Intl.NumberFormat("fr-FR");
 
@@ -126,12 +131,12 @@ export function BoosterForge() {
   const benchFree = !pack || allRevealed; // nothing left face down
 
   // Runs one server action, then lays its cards on the bench.
-  const run = async (from: Pack["from"], action: () => Promise<{ ok: true; cards: OpenedCard[] } | { ok: false; reason: string }>) => {
+  const run = async (from: Pack["from"], action: () => Promise<{ ok: true; cards: OpenedCard[]; seals?: FreshSeal[] } | { ok: false; reason: string }>) => {
     setBusy(true);
     setMessage(null);
     const result = await action();
     if (result.ok) {
-      setPack({ cards: result.cards, from });
+      setPack({ cards: result.cards, from, seals: result.seals ?? [] });
       setFavs(new Set(result.cards.filter((opened) => opened.fav).map((opened) => opened.card.id)));
       setRevealed(0);
     } else {
@@ -186,6 +191,32 @@ export function BoosterForge() {
     }
   };
 
+  // A duplicate a friend wants: given to them, or kept with what it brought. Either way the
+  // question goes away; `given` says to whom it went.
+  const settle = async (opened: OpenedCard, friend?: { id: string; username: string }) => {
+    setBusy(true);
+    setMessage(null);
+    const cardId = opened.card.id;
+    let change: Partial<OpenedCard> = { wantedBy: undefined };
+    if (friend) {
+      const result = await giveDuplicate(cardId, friend.id).catch(() => ({ ok: false, reason: "unavailable" }) as const);
+      if (result.ok) {
+        change = { ...change, given: friend.username, essence: 0, rank: undefined, chroma: undefined };
+        await loadProfile();
+      } else if (result.reason === "gone") {
+        setMessage(`Ce doublon ne peut plus être donné : ${friend.username} a peut-être déjà trouvé la carte. Tu gardes ce qu'il t'a apporté.`);
+        change = { ...change, ...(await keepDuplicate(cardId).catch(() => ({}))) };
+      } else {
+        setMessage("Le don n'a pas abouti. Réessaie dans un instant.");
+        change = {};
+      }
+    } else {
+      change = { ...change, ...(await keepDuplicate(cardId).catch(() => ({}))) };
+    }
+    setPack((current) => current && { ...current, cards: current.cards.map((o) => (o.card.id === cardId ? { ...o, ...change } : o)) });
+    setBusy(false);
+  };
+
   const open = () => run("booster", openBooster);
   const claim = () =>
     run("seal", async () => {
@@ -214,6 +245,8 @@ export function BoosterForge() {
           ? "God pack ! Une carte de chaque rareté, d'épique à transcendant. Un booster sur cinq mille."
           : gained
             ? `Booster terminé. Les doublons t'ont rapporté ${essences(gained)}.`
+            : pack.cards.some((c) => c.given)
+              ? "Booster terminé. Ton doublon a trouvé preneur."
             : pack.cards.every((c) => c.isNew)
               ? "Booster terminé. Cinq nouvelles cartes pour ta collection."
               : "Booster terminé. Tes doublons ont amélioré des cartes de ta collection."
@@ -271,6 +304,10 @@ export function BoosterForge() {
                     <span>{RARITY_LABEL[opened.card.rarity]}</span>
                     {opened.isNew
                       ? "Nouvelle carte"
+                      : opened.given
+                        ? `Doublon donné à ${opened.given}`
+                      : opened.wantedBy
+                        ? "Doublon recherché"
                       : opened.rank
                         ? `Doublon · rang ${RANKS[opened.rank - 1]}`
                         : opened.chroma
@@ -304,7 +341,38 @@ export function BoosterForge() {
           </ol>
           <p className="pack__summary" aria-live="polite">
             {summary}
+            {allRevealed && pack.seals.map((s) => (
+              <span key={`${s.album}/${s.seal}`} className="pack__seal">
+                Album {s.album} : sceau {SEALS[s.seal].name}, +{essences(s.amount)}
+              </span>
+            ))}
           </p>
+          {/* Once every card is face up: a duplicate that a friend is looking for. */}
+          {allRevealed &&
+            pack.cards.map(
+              (opened) =>
+                opened.wantedBy && (
+                  <div key={opened.card.id} className="offer">
+                    <p>
+                      <strong>
+                        {opened.wantedBy.map((f) => f.username).join(" et ")} {opened.wantedBy.length > 1 ? "cherchent" : "cherche"}{" "}
+                        {opened.card.name}
+                      </strong>
+                      Tu l&apos;as déjà. Donne ce doublon, ou garde {keptGain(opened)}. Ta carte reste dans ta collection.
+                    </p>
+                    <div className="offer__choices">
+                      {opened.wantedBy.map((friend) => (
+                        <button key={friend.id} type="button" className="anvil__buy" disabled={busy} onClick={() => settle(opened, friend)}>
+                          Donner à {friend.username}
+                        </button>
+                      ))}
+                      <button type="button" className="forge__secondary" disabled={busy} onClick={() => settle(opened)}>
+                        Garder {keptGain(opened)}
+                      </button>
+                    </div>
+                  </div>
+                ),
+            )}
         </section>
       )}
 
