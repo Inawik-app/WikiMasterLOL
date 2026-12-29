@@ -31,7 +31,7 @@ Ouvre des boosters de cartes League of Legends et complète ta collection avant 
 | Historique des boosters | en bas de la page Boosters, les boosters ouverts ces deux derniers mois, du plus récent au plus ancien : date, les cinq cartes, celles de légendaire et plus mises en avant | lu dans `draws` (purgée au-delà de huit semaines) |
 | Ordre des pages | Boosters en accueil (`/`), puis Boss, Collection, Albums, Catalogue et Amis | — |
 | Boss de la semaine | page « Boss » : tout le groupe use le même boss en ouvrant des boosters ; ses cartes se lancent toutes seules à l’arrivée sur la page ; un trophée par joueur qui l’a touché | règles ci-dessous ; dégâts et trophées calculés côté serveur |
-| Albums | page « Albums » : les cartes groupées en cinq familles, quatre sceaux par album, et en accueil les albums à quelques cartes d’un sceau | règles ci-dessous ; la progression et les gains sont calculés côté serveur |
+| Albums | page « Albums » : les cartes groupées en six familles, quatre sceaux par album, et en accueil les albums à quelques cartes d’un sceau | règles ci-dessous ; la progression et les gains sont calculés côté serveur |
 | Avis de recherche | jusqu’à trois cartes recherchées par joueur, vues par ses amis dans l’onglet « Avis de recherche » de la page Albums | règles ci-dessous |
 | Catalogue | parcourir toutes les cartes, filtrer celles que le groupe a découvertes, acheter avec l'essence | une carte secrète non trouvée reste une silhouette |
 | Collection | page à part : uniquement les cartes qu'il possède, mêmes filtres ; tri par rareté (par défaut), dernières obtenues ou ordre alphabétique ; cartes favorites (étoile, filtre) | le compteur « x sur total » est juste |
@@ -148,9 +148,9 @@ Tout est réglé dans `src/lib/forge.ts`.
 
 Réglé dans `src/lib/albums.ts`.
 
-- **Familles** : champions (le champion, ses skins, ses compétences, les récits et vidéos qui ne parlent que de lui), univers de skins (`src/data/skin-lines.json`), régions, sets de TFT, équipes e-sport. Un album a au moins cinq cartes ; une carte peut être dans plusieurs albums.
+- **Familles** : champions (le champion, ses skins, ses compétences, les récits et vidéos qui ne parlent que de lui), univers de skins (`src/data/skin-lines.json`), régions, sets de TFT, équipes e-sport, thèmes. Les thèmes sont des albums larges qui reçoivent toute carte sans autre album (objets, runes, champs de bataille, récits, musiques, compétitions, équipes et joueurs du monde, communauté) : chaque carte du jeu a donc un album, et peut être recherchée même secrète. « Légendes de la Faille » réunit les cartes des joueurs du groupe. Un album a au moins cinq cartes ; une carte peut être dans plusieurs albums.
 - **Sceaux** : Bronze à 25 %, Argent à 50 %, Or à 75 %, Maître à 100 %. L’essence dépend de la taille de l’album : 1, 3, 6 et 20 essences par carte de l’album (Maître Yi, 27 cartes : 30, 80, 160, 540). Simulé : environ deux tiers de ce que rapportent les doublons.
-- Un sceau gagné le reste, même si une carte est donnée ensuite. Ceux déjà atteints au lancement sont affichés mais pas payés.
+- Un sceau gagné le reste, même si une carte est donnée ensuite. Ceux déjà atteints au lancement sont affichés mais pas payés ; même règle pour les thèmes, ajoutés ensuite.
 - **Cartes cachées** : l’album dit combien de cartes restent secrètes et pourquoi. La réserve d’essence du joueur est affichée sur la page et dans chaque album.
 - **À portée de main** : les quatre albums à cinq cartes ou moins d’un sceau qui paient le mieux par carte, deux au plus par famille.
 - **Avis de recherche** : trois cartes au plus, que quelqu’un du groupe les ait déjà trouvées ou non. Une carte secrète que personne n’a trouvée (légendaire ou plus) se demande depuis son album, sans que son nom soit révélé : l’avis ne montre que sa rareté et l’album ; il montre la carte dès qu’elle est découverte. Celui qui ouvre une nouvelle carte recherchée par un ami en est prévenu à la fin du booster. L’avis disparaît tout seul quand la carte arrive, avec une annonce Discord.

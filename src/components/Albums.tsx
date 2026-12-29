@@ -10,7 +10,7 @@ import { fold } from "@/lib/text";
 import { AlbumSeal, Gauge } from "./AlbumSeal";
 import { AlbumView } from "./AlbumView";
 import { Art, ddLoading, thumb } from "./CardFace";
-import { GemDefs } from "./Gem";
+import { Gem, GemDefs } from "./Gem";
 import { WantedBoard } from "./WantedBoard";
 
 const count = new Intl.NumberFormat("fr-FR");
@@ -44,7 +44,13 @@ const SORTS: Record<Sort, (a: AlbumSummary, b: AlbumSummary) => number> = {
 
 function Cover({ album }: { album: AlbumSummary }) {
   const cover = album.cover;
-  if (!cover) return <span className="cover" />;
+  // Nothing but secret cards, as in the album of the group's own players.
+  if (!cover)
+    return (
+      <span className="cover cover--secret">
+        <Gem rarity="transcendent" />
+      </span>
+    );
   const own = thumb(cover.image, 600);
   return (
     <span className="cover" data-icon={cover.icon}>

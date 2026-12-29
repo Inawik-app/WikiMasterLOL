@@ -1,7 +1,7 @@
 // The albums: groups of cards worth completing together, and what filling them pays.
-import type { Card } from "./card.ts";
+import type { Card, CardType } from "./card.ts";
 
-export const FAMILIES = ["champion", "line", "region", "tft", "team"] as const;
+export const FAMILIES = ["champion", "line", "region", "tft", "team", "theme"] as const;
 export type Family = (typeof FAMILIES)[number];
 export const FAMILY_LABEL: Record<Family, string> = {
   champion: "Champions",
@@ -9,6 +9,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   region: "Régions",
   tft: "TFT",
   team: "Équipes",
+  theme: "Thèmes",
 };
 
 // Four seals per album. `rate` is the essence paid per card of the album: a big album takes
@@ -38,6 +39,24 @@ const REGION_NAME: Record<string, string> = {
   PiltoverZaun: "Piltover et Zaun",
   ShadowIsles: "Îles obscures",
 };
+
+// Where a card goes when no other album takes it, by type, so that every card has an album.
+const THEMES: Partial<Record<CardType, [key: string, name: string]>> = {
+  account: ["legends", "Légendes de la Faille"], // the players of the group
+  ...sameTheme(["map", "mode", "lane", "monster", "summoner"], "rift", "Champs de bataille"),
+  item: ["items", "Objets"],
+  rune: ["runes", "Runes"],
+  ...sameTheme(["region", "story", "comic", "video"], "runeterra", "Récits de Runeterra"),
+  song: ["songs", "Musiques"],
+  ...sameTheme(["person", "creator", "server"], "community", "Riot et la communauté"),
+  competition: ["competitions", "Compétitions"],
+  team: ["teams", "Équipes du monde"],
+  player: ["players", "Joueurs du monde"],
+  tft: ["tft-items", "Objets de TFT"],
+};
+function sameTheme(types: CardType[], key: string, name: string) {
+  return Object.fromEntries(types.map((type) => [type, [key, name]])) as Partial<Record<CardType, [string, string]>>;
+}
 
 // The champion a card belongs to, by its number.
 function championOf(card: Card, byName: Map<string, number>): number | undefined {
@@ -79,7 +98,13 @@ export function buildAlbums(cards: Card[], lines: SkinLine[]): Album[] {
       if (card) add("line", line.id, line.name, card);
     }
   }
-  return [...albums.values()].filter((album) => album.cards.length >= MIN_CARDS);
+  for (const album of [...albums.values()]) if (album.cards.length < MIN_CARDS) albums.delete(album.id);
+  const placed = new Set([...albums.values()].flatMap((album) => album.cards.map((card) => card.id)));
+  for (const card of cards) {
+    const theme = placed.has(card.id) ? undefined : THEMES[card.type];
+    if (theme) add("theme", theme[0], theme[1], card);
+  }
+  return [...albums.values()];
 }
 
 const factOf = (card: Card, label: string) => card.facts?.find(([name]) => name === label)?.[1];

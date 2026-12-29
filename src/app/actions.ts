@@ -129,6 +129,10 @@ export type FreshSeal = { album: string; seal: number; amount: number };
 // Null when it cannot be done (migration 0014 not applied): albums must not break a booster.
 // shortcut: friends could pass the same cards around, each collecting the seals of an album.
 // Count only the cards a player drew themselves if the group ever does that.
+// Written among a player's seals once those they had already reached in the "theme" albums, added
+// after the others, have been written down unpaid.
+const THEMES_READY = "themes-ready";
+
 async function settleSeals(admin: SupabaseClient, userId: string, justGot: string[] = []) {
   try {
     const [owned, stored, profile] = await Promise.all([
@@ -140,9 +144,10 @@ async function settleSeals(admin: SupabaseClient, userId: string, justGot: strin
     ]);
     if (profile.error) throw new Error("could not read the profile");
     const known = new Set(stored.map((row) => `${row.album}/${row.seal}`));
-    const record = async (cards: Set<string>, paid: boolean): Promise<FreshSeal[]> => {
+    const record = async (cards: Set<string>, paid: boolean, family?: Family): Promise<FreshSeal[]> => {
       const due: { album: string; seal: number; amount: number }[] = [];
       for (const album of albumById().values()) {
+        if (family && album.family !== family) continue;
         const total = album.cards.length;
         const reached = sealsReached(album.cards.filter((c) => cards.has(c.id)).length, total);
         for (let seal = 0; seal < reached; seal++) {
@@ -164,7 +169,15 @@ async function settleSeals(admin: SupabaseClient, userId: string, justGot: strin
         amount: row.amount,
       }));
     };
-    if (!profile.data.albums_ready) await record(new Set([...owned].filter((id) => !justGot.includes(id))), false);
+    const before = new Set([...owned].filter((id) => !justGot.includes(id)));
+    if (!profile.data.albums_ready) await record(before, false);
+    if (!known.has(`${THEMES_READY}/0`)) {
+      await record(before, false, "theme");
+      const { error } = await admin
+        .from("album_seals")
+        .upsert({ user_id: userId, album: THEMES_READY, seal: 0, paid: 0 }, { ignoreDuplicates: true });
+      if (error) throw new Error("could not note the theme albums");
+    }
     const fresh = await record(owned, true);
     return { owned, fresh, seals: known };
   } catch (error) {

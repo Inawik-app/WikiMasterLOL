@@ -25,7 +25,7 @@ function Notice({ card, hidden, note, children }: { card?: FaceCard; hidden?: Hi
             <Gem rarity={hidden.rarity} className="card__gem" />
           </div>
           <p className="notice__note">
-            Carte inconnue, {RARITY_LABEL[hidden.rarity].toLowerCase()}
+            Carte inconnue · {RARITY_LABEL[hidden.rarity]}
             <br />
             Album {hidden.album.name}
           </p>

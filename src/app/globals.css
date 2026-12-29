@@ -1949,6 +1949,15 @@
     object-fit: contain;
     object-position: center;
   }
+  .cover--secret {
+    display: grid;
+    place-items: center;
+    background: radial-gradient(70% 55% at 50% 50%, var(--color-forge-700), var(--color-forge-900));
+  }
+  .cover--secret svg {
+    width: 46%;
+    opacity: 0.6;
+  }
   :is(.reach__album, .wall__album):hover .cover img {
     scale: 1.05;
   }
@@ -3099,6 +3108,8 @@
       justify-content: space-between;
     }
     .sort {
+      flex-wrap: wrap;
+      max-width: 100%;
       white-space: nowrap;
     }
     /* Big enough for a thumb. */

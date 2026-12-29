@@ -21,10 +21,13 @@ test("a bigger album pays more, and each seal more than the one before", () => {
   assert.ok(sealPay(3, 218) > sealPay(3, 19));
 });
 
-test("the catalogue fills the five families, without a card twice in one album", () => {
+test("the catalogue fills every family, without a card twice in one album", () => {
   for (const family of FAMILIES) assert.ok(albums.some((a) => a.family === family), family);
   assert.equal(new Set(albums.map((a) => a.id)).size, albums.length);
   for (const album of albums) assert.equal(new Set(album.cards.map((c) => c.id)).size, album.cards.length, album.id);
+  const placed = new Set(albums.flatMap((a) => a.cards.map((c) => c.id)));
+  assert.deepEqual(read("cards.json").filter((c: { id: string }) => !placed.has(c.id)), [], "cards in no album");
+  assert.ok(albums.find((a) => a.id === "theme:legends")!.cards.every((c) => c.type === "account"));
   const annie = albums.find((a) => a.id === "champion:1")!;
   for (const id of ["champion:1", "ability:1:Q", "skin:60001301"]) assert.ok(annie.cards.some((c) => c.id === id), id);
 });
