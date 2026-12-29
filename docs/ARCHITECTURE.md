@@ -36,6 +36,9 @@ Meraki est la source la plus fragile (bénévole, parfois en retard de plusieurs
 | Lecture du catalogue côté serveur | `src/lib/catalogue.ts` |
 | Prix en essence, cartes secrètes, sceau de forge | `src/lib/forge.ts`, appelé par les Server Actions |
 | Albums (contenu, sceaux, récompenses) | `src/lib/albums.ts` ; univers de skins : `scripts/build-skin-lines.ts` → `src/data/skin-lines.json` |
+| Boss de la semaine : règles et calendrier | `src/lib/boss.ts` |
+| Boss de la semaine : réveil, coups portés | `src/lib/bossfight.ts` et la fonction SQL `hit_boss` |
+| Boss de la semaine : animation | `src/components/boss/stage.ts` (caméra, particules, volée de cartes) et `scenes.ts` (ce que chaque boss perd) |
 | Collection des joueurs | table Postgres `collection` |
 
 ## 3. Pourquoi est-ce construit ainsi ?
@@ -47,6 +50,8 @@ Meraki est la source la plus fragile (bénévole, parfois en retard de plusieurs
 - 2026-10-12 — Images servies depuis les CDN Riot : pas de stockage, pas de quota. Risque accepté : une URL peut changer à un patch, `npm run cards` la régénère.
 - 2026-11-12 — Fonctions Vercel à Paris (`regions` dans `vercel.json`), près de la base Supabase en Europe : chaque requête évite l'aller-retour vers les États-Unis. Les annonces Discord partent après la réponse (`after`), l'identité se vérifie avec `getClaims`.
 - 2026-11-12 — CommunityDragon tombe parfois en panne partielle. Les champions et skins portent leur nom Data Dragon (`dd`) : leurs images viennent d’abord de Riot (Data Dragon, rapide), CommunityDragon servant de secours (`Art` dans `CardFace.tsx`), une image sans copie se masque au lieu d’afficher une icône cassée.
+- 2026-12-29 — L’animation des boss est dessinée sur un `<canvas>`, sans bibliothèque. Les illustrations viennent toujours de Riot : tentacules découpés, ciel repeint et yéti doré sont fabriqués dans le navigateur. Le dépôt ne garde que `public/boss/nagakabouros-stencil.webp`, un pochoir de silhouettes sans aucun dessin. Ne jamais relire les pixels de ces canvas : le navigateur l’interdit pour une image d’un autre site.
+- 2026-12-29 — Le boss de la semaine est créé par la première requête qui en a besoin, pas par une tâche planifiée : rien à régler chez Vercel. La clé primaire (la semaine) empêche d’en créer deux.
 
 ## 4. Qui a le droit de toucher quoi ?
 

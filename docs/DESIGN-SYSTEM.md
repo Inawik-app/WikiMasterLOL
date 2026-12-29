@@ -81,6 +81,8 @@ Angles presque vifs : rayon de 2 à 4 px partout, jamais de pilule. Ombres port�
 - **Jauge** (`gauge`) : barre hextech ; ses crans marquent les sceaux d'album.
 - **Sceau d'album** (`album-seal`) : hexagone frappé dans son métal (bronze, argent, or, hextech pour Maître), simple contour tant qu'il n'est pas gagné. Son nom est toujours écrit ou lu par les lecteurs d'écran.
 - **Avis de recherche** (`notice`) : plaque de laiton tenue par un clou, la carte au centre.
+- **Scène du boss** (`boss`) : l'illustration animée occupe toute la largeur ; nom, points de vie et compte rendu sont posés dessus. La barre braise laisse une trace ivoire de ce qui vient d'être perdu. Tout ce que montre l'animation est aussi écrit.
+- **Trophée** (`trophy`) : le boss sous une arche d'or ou d'acier, taille réglée par `--trophy-width`. Le métal est toujours écrit à côté ; un emplacement vide est en pointillés. Seule forme ronde du site, pour qu'on ne le prenne pas pour une carte.
 - **Enclume** (`anvil`) : `<dialog>` natif qui présente la carte ouverte. Deux mises en page :
   - carte à icône ou à image carrée : la grande carte à gauche, le texte à droite ;
   - grande illustration (`anvil--wide`) : l'œuvre entière, non recadrée, remplit la fenêtre ; le texte est posé sur son bord droit et un bouton « Masquer le texte » le range. Sur téléphone le texte passe dessous. Une carte encadrée y montre aussi sa miniature, pour qu'on voie bordure et signature.
@@ -90,7 +92,7 @@ Angles presque vifs : rayon de 2 à 4 px partout, jamais de pilule. Ombres port�
 
 ## Mouvement
 
-Une seule courbe, `--ease-forge`. Le moment fort actuel est l'ouverture d'une carte : elle prend la lumière de sa gemme, qui suit le pointeur ; les cartes à icône s'inclinent en plus vers lui. Sur la page Boosters, une carte retournée pivote et s'embrase à la couleur de sa gemme (`forge-reveal`). `prefers-reduced-motion` coupe l'inclinaison, les reflets et les transitions.
+Une seule courbe, `--ease-forge`. Le moment fort actuel est l'ouverture d'une carte : elle prend la lumière de sa gemme, qui suit le pointeur ; les cartes à icône s'inclinent en plus vers lui. Sur la page Boosters, une carte retournée pivote et s'embrase à la couleur de sa gemme (`forge-reveal`). Page Boss : volée de cartes, puis la victoire (`victory`) ; rien n'est dessiné hors de l'écran, et en mouvement réduit la scène est figée dans son état final. `prefers-reduced-motion` coupe l'inclinaison, les reflets et les transitions.
 
 ## Icônes et images
 

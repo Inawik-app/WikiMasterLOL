@@ -2,9 +2,11 @@
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FaceCard, Look } from "@/components/CardFace";
+import { ddLoading, type FaceCard, type Look, thumb } from "@/components/CardFace";
 import { type Family, MAX_WANTED, SEALS, sealPay, sealsReached } from "@/lib/albums";
-import { drawBooster, ESSENCE, isGodPack } from "@/lib/booster";
+import { boosterStock, drawBooster, ESSENCE, isGodPack } from "@/lib/booster";
+import { type BossKey, BOSSES, bossByKey, bossWeek, cardDamage } from "@/lib/boss";
+import { bossArt, type BossBlow, bossOfWeek, hunters, strikeBoss, weakTo } from "@/lib/bossfight";
 import { type Card, type Chroma, RARITIES, type Rarity } from "@/lib/card";
 import { albumById, cardById, cardPool, toFaceCard, toListCard } from "@/lib/catalogue";
 import { announceCardRank, announceDiscovery, announceGift, announceGodPack, announceSeal, announceWantedFound } from "@/lib/discord";
@@ -228,7 +230,8 @@ export type OpenedCard = {
   chromas?: WornChromas;
 };
 export type WornChromas = { options: Chroma[]; unlocked: number[]; chroma?: number };
-export type BoosterResult = { ok: true; cards: OpenedCard[]; seals: FreshSeal[] } | Failure<"empty">;
+// `boss`: what these cards did to the boss of the week, when there was one to strike.
+export type BoosterResult = { ok: true; cards: OpenedCard[]; seals: FreshSeal[]; boss: BossBlow | null } | Failure<"empty">;
 
 // Opens one booster. Nothing from the browser decides the content: the cards are drawn here,
 // and the database checks the stock and records them in one go.
@@ -267,7 +270,7 @@ export async function openBooster(): Promise<BoosterResult> {
     }
   });
   const news = rows.filter((row) => row.outcome === "new").map((row) => row.card);
-  const [, { data: owned }, wanted, albums] = await Promise.all([
+  const [, { data: owned }, wanted, albums, boss] = await Promise.all([
     // Kept for the weekly recap, which compares each player's draws with the odds.
     s.admin.from("draws").insert(drawn.map((d) => ({ user_id: s.user.id, card_id: d.id, rarity: d.rarity }))),
     // So that the bench shows the right star on a duplicate, and the chroma it unlocked.
@@ -278,12 +281,14 @@ export async function openBooster(): Promise<BoosterResult> {
       .in("card_id", rows.map((row) => row.card)),
     wantedDuplicates(s.admin, s.user.id, rows),
     news.length ? settleSeals(s.admin, s.user.id, news) : null,
+    strikeBoss(s.admin, s.user.id, drawn.map((d) => d.id)),
   ]);
   // A chroma earned by a duplicate a friend wants waits for the player's choice.
   await spendPicks(s.admin, s.user.id, ((owned ?? []) as ChromaRow[]).filter((row) => !wanted.has(row.card_id)));
   return {
     ok: true,
     seals: albums?.fresh ?? [],
+    boss,
     cards: rows.map((row) => {
       const card = cards.get(row.card)!;
       return {
@@ -853,6 +858,144 @@ export async function keepDuplicate(cardId: string): Promise<{ chromas?: WornChr
   if (!card.chromas?.length || !rows[0]?.chroma_picks) return {};
   await spendPicks(s.admin, s.user.id, rows);
   return { chromas: { options: card.chromas, unlocked: rows[0].chromas, chroma: rows[0].chroma ?? undefined } };
+}
+
+// --- Boss of the week ------------------------------------------------------------
+
+export type Trophy = { boss: BossKey; name: string; art: string; focus: string; gold: boolean; at: string; times: number };
+export type BossState = {
+  // The boss of this week. Null when nobody woke it before the end of the week.
+  boss: {
+    key: BossKey;
+    week: string;
+    art: string;
+    hp: number;
+    max: number;
+    beatenAt: string | null;
+    lastHit: string | null;
+    fled: boolean;
+    goldUntil: string;
+    end: string;
+  } | null;
+  next: { name: string; at: string };
+  hunters: { name: string; damage: number; me: boolean }[];
+  // The boosters this player opened since they last watched: their cards are thrown at the boss
+  // when the page opens. `damage` is what they really took off, `last` what to acknowledge.
+  queue: { boosters: number; damage: number; last: number; cards: { image: string; backup?: string; damage: number }[] } | null;
+  // A victory this player has not watched yet, maybe of an earlier week.
+  // `lastHit` is null when the last blow was their own, `best` when nobody dealt more damage.
+  victory: (Trophy & { week: string; lastHit: string | null; damage: number; best: boolean }) | null;
+  trophies: Trophy[];
+  boosters: number;
+};
+
+export async function bossState(): Promise<BossState | "unavailable" | null> {
+  const s = await session();
+  if (s.failure) return s.failure === "signed-out" ? null : "unavailable";
+  const now = new Date();
+  const calendar = bossWeek(now);
+  try {
+    const row = await bossOfWeek(s.admin, now);
+    const [ranking, mine, beaten, won, profile] = await Promise.all([
+      row ? hunters(s.admin, row.week) : [],
+      s.admin
+        .from("boss_hits")
+        .select("id, cards, damage")
+        .eq("user_id", s.user.id)
+        .eq("week", calendar.week)
+        .eq("seen", false)
+        .order("id"),
+      s.admin.from("bosses").select("week, boss, beaten_at, last_hit").not("beaten_at", "is", null).order("week"),
+      s.admin.from("trophies").select("week, gold, seen").eq("user_id", s.user.id).order("week"),
+      s.admin.from("profiles").select("booster_anchor").eq("id", s.user.id).single(),
+    ]);
+    // Without migration 0015 there is no table to read.
+    if (mine.error || beaten.error || won.error || profile.error) return "unavailable";
+
+    // One trophy per boss: the golden one if there is one, with how many times it fell.
+    const trophies = new Map<BossKey, Trophy>();
+    let unseen: { week: string; trophy: Trophy; lastHit: string | null } | undefined;
+    for (const { week, gold, seen } of won.data as { week: string; gold: boolean; seen: boolean }[]) {
+      const fight = beaten.data.find((b) => b.week === week);
+      const boss = bossByKey(fight?.boss);
+      if (!fight || !boss) continue;
+      const trophy: Trophy = { boss: boss.key, name: boss.name, art: bossArt(boss), focus: boss.focus, gold, at: fight.beaten_at, times: 1 };
+      const before = trophies.get(boss.key);
+      const best = before && (before.gold || !gold) ? before : trophy;
+      trophies.set(boss.key, { ...best, times: (before?.times ?? 0) + 1 });
+      if (!seen) unseen = { week, trophy, lastHit: fight.last_hit };
+    }
+
+    let victory: BossState["victory"] = null;
+    if (unseen) {
+      const { week, trophy, lastHit } = unseen;
+      const then = week === row?.week ? ranking : await hunters(s.admin, week);
+      victory = {
+        ...trophy,
+        week,
+        lastHit: lastHit === s.user.id ? null : (then.find((h) => h.id === lastHit)?.name ?? "Un joueur"),
+        damage: then.find((h) => h.id === s.user.id)?.damage ?? 0,
+        best: then[0]?.id === s.user.id,
+      };
+    }
+
+    const hits = mine.data as { id: number; cards: string[]; damage: number }[];
+    const boss = row && bossByKey(row.boss);
+    return {
+      boss: boss
+        ? {
+            key: boss.key,
+            week: row.week,
+            art: bossArt(boss),
+            hp: row.hp,
+            max: row.max_hp,
+            beatenAt: row.beaten_at,
+            lastHit: ranking.find((h) => h.id === row.last_hit)?.name ?? null,
+            fled: row.hp > 0 && now >= calendar.end,
+            goldUntil: calendar.goldUntil.toISOString(),
+            end: calendar.end.toISOString(),
+          }
+        : null,
+      next: { name: bossWeek(calendar.next).boss.name, at: calendar.next.toISOString() },
+      hunters: ranking.map(({ id, name, damage }) => ({ name, damage, me: id === s.user.id })),
+      queue:
+        boss && hits.length
+          ? {
+              boosters: hits.length,
+              damage: hits.reduce((sum, hit) => sum + hit.damage, 0),
+              last: hits[hits.length - 1].id,
+              cards: hits.flatMap((hit) =>
+                hit.cards.map((id) => {
+                  const card = cardById().get(id);
+                  const own = card ? thumb(card.image, 480) : "";
+                  const riot = card && ddLoading(card);
+                  return { image: riot ?? own, backup: riot && own, damage: cardDamage(weakTo(boss).has(id)) };
+                }),
+              ),
+            }
+          : null,
+      victory,
+      trophies: BOSSES.flatMap((b) => trophies.get(b.key) ?? []),
+      boosters: boosterStock(new Date(profile.data.booster_anchor), now).available,
+    };
+  } catch (error) {
+    console.error("bossState failed:", error instanceof Error ? error.message : error);
+    return "unavailable";
+  }
+}
+
+// The player has watched their cards strike, up to this blow.
+export async function sawHits(last: number): Promise<void> {
+  const s = await session();
+  if (s.failure || !Number.isSafeInteger(last)) return;
+  await s.admin.from("boss_hits").update({ seen: true }).eq("user_id", s.user.id).eq("seen", false).lte("id", last);
+}
+
+// The player has watched the victories up to this week ("2026-12-28").
+export async function sawVictory(week: string): Promise<void> {
+  const s = await session();
+  if (s.failure || typeof week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
+  await s.admin.from("trophies").update({ seen: true }).eq("user_id", s.user.id).eq("seen", false).lte("week", week);
 }
 
 // --- Account -------------------------------------------------------------------

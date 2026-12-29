@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOSTER_SIZE, isGodPack } from "./booster";
+import { bossByKey, bossWeek } from "./boss";
 import { type Card, RARITIES, RARITY_LABEL, type Rarity } from "./card";
 import { cardById } from "./catalogue";
 import { COLOR, type Embed, remoteImage } from "./discord";
@@ -88,6 +89,7 @@ export async function weeklyRecap(admin: SupabaseClient, preview = false, now = 
     await Promise.all([
       admin.from("draws").delete().lt("drawn_at", old),
       admin.from("essence_gains").delete().lt("gained_at", old),
+      admin.from("boss_hits").delete().lt("hit_at", old),
     ]);
   }
 
@@ -175,6 +177,15 @@ export async function weeklyRecap(admin: SupabaseClient, preview = false, now = 
   const opened = active.reduce((sum, p) => sum + p.boosters, 0);
   const star = active.flatMap((p) => p.best ?? []).sort((a, b) => rarest(a.rarity, b.rarity))[0];
 
+  // How the fight against the boss of the week ended. Nothing without migration 0015.
+  const { data: fight } = await admin.from("bosses").select("boss, hp, beaten_at, last_hit").eq("week", bossWeek(now).week).maybeSingle();
+  const boss = fight && bossByKey(fight.boss);
+  const bossLine =
+    boss &&
+    (fight.beaten_at
+      ? `⚔️ **${boss.name}** battu ${dayFormat.format(new Date(fight.beaten_at))}, dernier coup de **${players.find((p) => p.id === fight.last_hit)?.name ?? "un joueur"}**`
+      : `💨 **${boss.name}** s'est enfui avec ${count.format(fight.hp)} points de vie. Il reviendra.`);
+
   const fields = active.slice(0, MAX_PLAYERS).map(block);
   if (resting.length) {
     const amounts = [...new Set(resting.flatMap((p) => bonuses.get(p.id) ?? []))];
@@ -193,6 +204,7 @@ export async function weeklyRecap(admin: SupabaseClient, preview = false, now = 
       opened
         ? `**${plural(opened, "booster ouvert", "boosters ouverts")}** · **${plural(found, "carte secrète découverte", "cartes secrètes découvertes")}**`
         : "Aucun booster ouvert cette semaine.",
+      bossLine,
       generous &&
         `🎁 Le plus généreux : **${generous.name}** (${[
           generous.givenCards > 0 && plural(generous.givenCards, "carte", "cartes"),

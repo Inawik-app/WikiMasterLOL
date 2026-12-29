@@ -2523,6 +2523,506 @@
     background: var(--color-forge-800);
   }
 
+  /* --- Boss of the week ------------------------------------------------------ */
+
+  /* A dot in the menu: boosters opened since the last visit to the boss. */
+  .sitenav__dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-left: 0.35rem;
+    border-radius: 50%;
+    background: var(--color-ember);
+    vertical-align: 0.1em;
+  }
+  .pack__boss {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 1.1rem;
+    color: var(--color-mist);
+  }
+  .pack__boss a {
+    color: var(--color-hextech);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .forge--boss .masthead__bar {
+    margin-bottom: 0;
+  }
+  .boss__masthead {
+    grid-template-columns: 1fr;
+    padding-top: clamp(1.75rem, 5vw, 3.5rem);
+  }
+  .boss__masthead .empty {
+    padding: 1.5rem 0 3rem;
+  }
+  .boss__waiting {
+    min-height: 46rem;
+  }
+  .boss {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 46rem;
+    margin-inline: calc(var(--gutter) * -1);
+    overflow: hidden;
+    background: var(--color-forge-950);
+  }
+  .boss__scene,
+  .boss__front {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .boss__scene {
+    opacity: 0;
+    transition: opacity 0.6s;
+  }
+  .boss__scene[data-lit="true"] {
+    opacity: 1;
+  }
+  .boss__front {
+    z-index: 2;
+    pointer-events: none;
+  }
+  .boss__shade {
+    position: absolute;
+    inset: 54% 0 0;
+    background: linear-gradient(to top, var(--color-forge-950) 14%, rgb(5 15 18 / 0.8) 50%, transparent);
+    pointer-events: none;
+  }
+  .boss__text {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+    padding: 26rem var(--gutter) 1.5rem;
+  }
+  .boss__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2.5rem;
+  }
+  .boss h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 8vw, 6.25rem);
+    line-height: 0.95;
+    text-shadow: 0 4px 30px rgb(0 0 0 / 0.8);
+    overflow-wrap: anywhere;
+  }
+  .boss__open {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    font-size: 1.05rem;
+  }
+  .boss__life {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .boss__life p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    font-size: 1.1rem;
+    color: var(--color-mist);
+    font-variant-numeric: tabular-nums;
+  }
+  .boss__life strong {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 400;
+    color: var(--color-ivory);
+  }
+  .boss__bar {
+    position: relative;
+    display: block;
+    height: 1.15rem;
+    padding: 2px;
+    border: 1px solid var(--color-brass);
+    background: var(--color-forge-950);
+  }
+  .boss__lost,
+  .boss__left {
+    position: absolute;
+    inset: 2px;
+    transform: scaleX(var(--hp));
+    transform-origin: left;
+  }
+  /* What has just been lost stays in white for a moment. */
+  .boss__lost {
+    background: var(--color-ivory);
+    transition: transform 0.9s 0.35s ease-out;
+  }
+  .boss__left {
+    background: linear-gradient(90deg, #b3321c, var(--color-ember));
+    transition: transform 0.18s ease-out;
+  }
+  /* One notch per part to break. */
+  .boss__bar[data-marks="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background: repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(100% / var(--parts) - 1px),
+      rgb(5 15 18 / 0.75) calc(100% / var(--parts) - 1px) calc(100% / var(--parts))
+    );
+  }
+  .boss__news {
+    min-height: 1.7rem;
+    font-size: 1.2rem;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  .boss__below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.75rem;
+    padding-top: 1.4rem;
+  }
+  .boss__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2.25rem;
+  }
+  .boss__facts li {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    color: var(--color-mist);
+    line-height: 1.3;
+  }
+  .boss__facts svg {
+    flex: none;
+    width: 1.65rem;
+    height: 1.65rem;
+    fill: none;
+    stroke: var(--color-brass);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .boss__facts [data-tone="ember"] svg {
+    stroke: var(--color-ember);
+  }
+  .boss__facts [data-tone="hextech"] svg {
+    stroke: var(--color-hextech);
+  }
+  .boss__facts strong {
+    display: block;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-ivory);
+  }
+  .boss__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2.5rem 4rem;
+  }
+  .boss__group > section {
+    flex: 999 1 min(100%, 28rem);
+    min-width: 0;
+  }
+  .boss__group h2 {
+    margin-bottom: 1.35rem;
+    font-family: var(--font-display);
+    font-size: 1.85rem;
+    line-height: 1.1;
+  }
+  .boss__quiet {
+    max-width: 34rem;
+    font-size: 1.1rem;
+    line-height: 1.45;
+    color: var(--color-mist);
+  }
+  .hunters {
+    display: grid;
+    gap: 1.1rem;
+  }
+  .hunters li > span:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.05rem;
+    color: var(--color-mist);
+    font-variant-numeric: tabular-nums;
+  }
+  .hunters strong {
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 400;
+    color: var(--color-ivory);
+    overflow-wrap: anywhere;
+  }
+  .hunters [data-me="true"] > span:first-child > span {
+    color: var(--color-ember);
+  }
+  .hunters__bar {
+    display: block;
+    height: 0.4rem;
+    background: linear-gradient(var(--color-hextech), var(--color-hextech)) left / calc(var(--share) * 100%) 100% no-repeat
+      var(--color-forge-700);
+  }
+  .hunters [data-me="true"] .hunters__bar {
+    background-image: linear-gradient(var(--color-ember), var(--color-ember));
+  }
+  .boss__prize {
+    --trophy-width: 9.4rem;
+    display: flex;
+    flex: 1 1 min(100%, 19rem);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.35rem;
+    min-width: 0;
+    font-size: 1.05rem;
+    line-height: 1.4;
+    color: var(--color-mist);
+  }
+  .boss__prize > span:last-child {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  .boss__prize strong {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--color-ivory);
+  }
+  .boss__see {
+    display: block;
+    margin-top: 0.6rem;
+    color: var(--color-hextech);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* A trophy: an arch of steel or gold. Its size is --trophy-width. */
+  .trophy {
+    --metal: linear-gradient(145deg, #f4f8fa, #8d9ba3 30%, #3c474d 55%, #8d9ba3 78%, #f4f8fa);
+    position: relative;
+    display: block;
+    flex: none;
+    width: var(--trophy-width);
+    max-width: 100%;
+    aspect-ratio: 5 / 7;
+    padding: calc(var(--trophy-width) * 0.035);
+    border-radius: calc(var(--trophy-width) / 2) calc(var(--trophy-width) / 2) 4px 4px;
+    background: var(--metal);
+    box-shadow: 0 14px 32px rgb(0 0 0 / 0.65);
+  }
+  .trophy[data-gold="true"] {
+    --metal: linear-gradient(145deg, #fff1b8, #d9a13a 30%, #7a5212 55%, #d9a13a 78%, #fff1b8);
+    box-shadow: 0 14px 32px rgb(0 0 0 / 0.65), 0 0 42px rgb(240 180 70 / 0.35);
+  }
+  .trophy__art {
+    position: relative;
+    display: block;
+    height: 100%;
+    overflow: hidden;
+    border-radius: calc(var(--trophy-width) / 2) calc(var(--trophy-width) / 2) 2px 2px;
+    background: var(--color-forge-950);
+  }
+  .trophy__art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .trophy__name {
+    position: absolute;
+    inset: auto 0 0;
+    padding: calc(var(--trophy-width) * 0.2) 0.4rem calc(var(--trophy-width) * 0.06);
+    background: linear-gradient(to top, rgb(5 15 18 / 0.97) 40%, transparent);
+    font-family: var(--font-display);
+    font-size: max(0.9rem, calc(var(--trophy-width) * 0.09));
+    line-height: 1.1;
+    text-align: center;
+    color: #e3ebee;
+  }
+  .trophy[data-gold="true"] .trophy__name,
+  .victory strong[data-gold="true"],
+  .room strong[data-gold="true"] {
+    color: #ffdf94;
+  }
+  .trophy__sheen {
+    position: absolute;
+    inset: -20% auto -20% 0;
+    width: 45%;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.5), transparent);
+    transform: translateX(-160%) skewX(-14deg);
+    animation: trophy-sheen 5.5s ease-in-out infinite;
+  }
+  @keyframes trophy-sheen {
+    from { transform: translateX(-160%) skewX(-14deg); }
+    45%, to { transform: translateX(340%) skewX(-14deg); }
+  }
+  .trophy--missing {
+    border: 2px dashed var(--color-forge-700);
+    background: color-mix(in oklab, var(--color-forge-900) 70%, transparent);
+    box-shadow: none;
+  }
+
+  .room {
+    padding-top: clamp(1.5rem, 4vw, 2.75rem);
+  }
+  .room h1 {
+    font-size: clamp(min(2.6rem, 11.6vw), 8vw, 5.75rem);
+  }
+  .room__back {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 1.75rem;
+  }
+  .room .masthead__lede strong {
+    font-weight: 600;
+    color: var(--color-ivory);
+  }
+  .room__shelf {
+    --trophy-width: clamp(8rem, 38vw, 12rem);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    gap: 3rem 1.6rem;
+  }
+  .room__shelf li {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    min-width: 0;
+  }
+  .room__stand {
+    display: grid;
+    perspective: 1200px;
+  }
+  .room__stand .trophy {
+    transform: rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg));
+    transition: transform 0.35s var(--ease-forge);
+  }
+  .room__ledge {
+    width: 100%;
+    height: 0.75rem;
+    margin: 1rem 0 0.9rem;
+    background: linear-gradient(var(--color-brass), var(--color-brass-dim) 30%, #3a3018);
+    box-shadow: 0 10px 22px rgb(0 0 0 / 0.7);
+  }
+  .room__shelf p {
+    text-align: center;
+    line-height: 1.35;
+    color: var(--color-mist);
+  }
+  .room__shelf p strong,
+  .victory p strong {
+    display: block;
+    font-weight: 600;
+    color: var(--color-ivory);
+  }
+
+  /* The victory covers the whole window; the scene can still be made out behind it. */
+  .victory {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    overflow: hidden auto;
+    background: rgb(5 15 18 / 0.72);
+    color: var(--color-ivory);
+  }
+  .victory[open] {
+    display: grid;
+    place-items: center;
+  }
+  .victory::backdrop {
+    background: transparent;
+  }
+  .victory__rays {
+    position: fixed;
+    left: 50%;
+    top: 46%;
+    width: 94rem;
+    height: 94rem;
+    margin: -47rem 0 0 -47rem;
+    background: repeating-conic-gradient(rgb(255 205 110 / 0.17) 0deg 7deg, transparent 7deg 20deg);
+    mask-image: radial-gradient(circle, black 8%, transparent 62%);
+    animation: victory-rays 1.5s var(--ease-forge) both, victory-spin 90s linear infinite;
+    pointer-events: none;
+  }
+  .victory__content {
+    --trophy-width: min(16.5rem, 60vw, 34dvh);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    width: 100%;
+    gap: clamp(1rem, 3dvh, 1.75rem);
+    padding: 2rem var(--gutter, 1rem);
+    text-align: center;
+  }
+  .victory h2 {
+    font-family: var(--font-display);
+    font-size: clamp(min(2.1rem, 11vw), 6.5vw, 5rem);
+    line-height: 1;
+    text-shadow: 0 4px 30px black;
+    text-wrap: balance;
+    animation: victory-title 0.9s var(--ease-forge) both;
+  }
+  .victory__trophy {
+    animation: victory-trophy 1.9s var(--ease-forge) 0.1s both;
+  }
+  .victory__text {
+    display: grid;
+    justify-items: center;
+    gap: 1.15rem;
+    animation: victory-text 0.9s var(--ease-forge) 1.3s both;
+  }
+  .victory p {
+    max-width: 40ch;
+    font-size: 1.2rem;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  .victory p strong {
+    margin-bottom: 0.35rem;
+    font-size: 1.35rem;
+  }
+  .victory__choices {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+  }
+  @keyframes victory-rays {
+    from { opacity: 0; scale: 0.2; }
+  }
+  @keyframes victory-spin {
+    to { rotate: 360deg; }
+  }
+  @keyframes victory-title {
+    from { opacity: 0; transform: scale(1.7); filter: blur(12px); }
+  }
+  @keyframes victory-trophy {
+    from { opacity: 0; transform: perspective(1100px) translateY(10rem) rotateY(-540deg) scale(0.25); }
+    25% { opacity: 1; }
+    to { transform: perspective(1100px); }
+  }
+  @keyframes victory-text {
+    from { opacity: 0; transform: translateY(1.5rem); }
+  }
+
   /* --- Narrow screens ---------------------------------------------------- */
 
   @media (max-width: 720px) {
@@ -2566,11 +3066,22 @@
       align-items: center;
       min-height: 2.75rem;
     }
-    /* Five pages must fit on the narrowest phones. */
+    /* Six pages must fit on the narrowest phones. */
     .sitenav a {
-      padding-inline: 0.5rem;
+      position: relative;
+      padding-inline: 0.25rem;
+    }
+    /* In the corner, where it takes no width. */
+    .sitenav__dot {
+      position: absolute;
+      top: 0.35rem;
+      right: 0;
+      width: 0.45rem;
+      height: 0.45rem;
     }
     .sitenav {
+      gap: 0;
+      justify-content: space-between;
       order: 1;
       flex: 1 1 100%;
       margin-inline: -0.5rem;
@@ -2586,6 +3097,16 @@
     .rank,
     .user__xp {
       width: 2.1rem;
+    }
+    /* The health and the news under it fit in the first screen. */
+    .boss {
+      min-height: 0;
+    }
+    .boss__text {
+      padding-top: min(20rem, 42dvh);
+    }
+    .boss__waiting {
+      min-height: 40rem;
     }
     /* Days 21 and 28 sit too close for two lines of text each: the gem alone says the rarity. */
     .seal__track {
@@ -2737,7 +3258,12 @@
     .pack__slot--dealt,
     .aura__rays,
     .aura__ring,
-    .aura__flash {
+    .aura__flash,
+    .trophy__sheen,
+    .victory h2,
+    .victory__rays,
+    .victory__trophy,
+    .victory__text {
       animation: none !important;
     }
     .pack__slot .card--revealed {

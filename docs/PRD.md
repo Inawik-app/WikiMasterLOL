@@ -26,10 +26,11 @@ Ouvre des boosters de cartes League of Legends et complète ta collection avant 
 | Rang du joueur | un écusson dans la barre du haut, de Fer à Challenger selon le nombre de cartes possédées (un rang tous les 728 cartes, Challenger à 75 % du catalogue ; chaque rang sauf Challenger a quatre divisions de 182 cartes, de IV à I comme dans League of Legends, l’écusson s’éclaire un peu plus à chaque division ; `src/lib/level.ts`), avec une jauge vers le rang suivant ; l'écusson gagne une pièce à chaque rang | visible aussi dans la liste d'amis et le récapitulatif |
 | Récapitulatif hebdomadaire | chaque dimanche, un message Discord, un bloc court par joueur, du plus au moins chanceux : la chance de sa semaine en un seul nombre (faire aussi bien ou mieux avec autant de boosters ; chaque carte pèse sa valeur en essence, `src/lib/luck.ts`), ses cartes tirées par rareté (une icône chacune), sa plus belle nouvelle carte, l’essence gagnée, sa compensation, son rang ; en tête le plus généreux et le nombre de découvertes ; un encadré à part pour chaque god pack | tâche planifiée Vercel (`vercel.json`) vers `/api/recap`, protégée par `CRON_SECRET` |
 | Compensation hebdomadaire | avec le récapitulatif, de l’essence pour tout le monde : de 200 pour le plus chanceux à 1 000 pour le moins chanceux ; 200 à qui a ouvert moins de cinq boosters | versée une seule fois par semaine (`weekly_bonuses`), montants dans `weeklyBonus` (`src/lib/luck.ts`) |
-| Autres annonces Discord | récompense du sceau récupérée ; skin « héros de guerre » monté au rang Diamant ou plus ; god pack ouvert (ses cinq cartes, la plus rare en grand) | — |
+| Autres annonces Discord | récompense du sceau récupérée ; skin « héros de guerre » monté au rang Diamant ou plus ; god pack ouvert (ses cinq cartes, la plus rare en grand) ; arrivée du boss de la semaine ; boss battu, avec le classement des dégâts | — |
 | Probabilités affichées | un « ? » à côté du texte de la forge ouvre la table des chances par rareté (cartes 1 à 4, dernière carte, god pack) | les nombres viennent de `src/lib/booster.ts`, ceux du tirage |
 | Historique des boosters | en bas de la page Boosters, les boosters ouverts ces deux derniers mois, du plus récent au plus ancien : date, les cinq cartes, celles de légendaire et plus mises en avant | lu dans `draws` (purgée au-delà de huit semaines) |
-| Ordre des pages | Boosters en accueil (`/`), puis Collection, Albums, Catalogue et Amis | — |
+| Ordre des pages | Boosters en accueil (`/`), puis Boss, Collection, Albums, Catalogue et Amis | — |
+| Boss de la semaine | page « Boss » : tout le groupe use le même boss en ouvrant des boosters ; ses cartes se lancent toutes seules à l’arrivée sur la page ; un trophée par joueur qui l’a touché | règles ci-dessous ; dégâts et trophées calculés côté serveur |
 | Albums | page « Albums » : les cartes groupées en cinq familles, quatre sceaux par album, et en accueil les albums à quelques cartes d’un sceau | règles ci-dessous ; la progression et les gains sont calculés côté serveur |
 | Avis de recherche | jusqu’à trois cartes recherchées par joueur, vues par ses amis dans l’onglet « Avis de recherche » de la page Albums | règles ci-dessous |
 | Catalogue | parcourir toutes les cartes, filtrer celles que le groupe a découvertes, acheter avec l'essence | une carte secrète non trouvée reste une silhouette |
@@ -38,7 +39,7 @@ Ouvre des boosters de cartes League of Legends et complète ta collection avant 
 
 ## Hors périmètre
 
-- Combats, decks, statistiques de cartes.
+- Combats entre joueurs, decks, statistiques de cartes. Seule exception, le boss de la semaine : aucune décision de combat, ouvrir un booster suffit.
 - Échanges de cartes entre joueurs.
 - Achats, monnaie réelle, publicité.
 - Ouverture au public, inscription libre.
@@ -153,6 +154,18 @@ Réglé dans `src/lib/albums.ts`.
 - **À portée de main** : les quatre albums à cinq cartes ou moins d’un sceau qui paient le mieux par carte, deux au plus par famille.
 - **Avis de recherche** : trois cartes au plus, seulement des cartes que quelqu’un du groupe a déjà trouvées. L’avis disparaît tout seul quand la carte arrive, avec une annonce Discord.
 - **Doublon recherché** : en ouvrant un booster, un doublon qu’un ami recherche peut lui être donné ; le joueur garde sa carte mais rend ce que le doublon lui avait apporté (essence, rang ou chroma). Depuis le panneau des avis, c’est sa propre carte qu’il donne.
+
+## Boss de la semaine (décidé le 2026-12-29)
+
+Réglé dans `src/lib/boss.ts`.
+
+- **Calendrier** : un boss du lundi (minuit, heure de Paris) au récapitulatif du dimanche. Quatre se relaient : Nagakabouros, Yéti ancien, Vilemaw, Atakhan. Celui qui s’enfuit revient à son tour, avec des points de vie neufs.
+- **Dégâts** : 10 par carte, 30 si le boss y est faible, doublons compris. Il est faible face à une région : ses cartes et celles de ses champions. Les dégâts comptent dès l’ouverture du booster ; la page ne fait que les rejouer.
+- **Points de vie** : 72 % de ce que le groupe inflige en une semaine, mesuré sur les quatre dernières. Un boss réveillé en cours de semaine en a moins. Estimé : battu presque chaque semaine, doré une semaine sur trois.
+- **Trophée** : pour chaque joueur qui l’a touché, doré s’il tombe avant samedi, d’acier sinon. Ni essence ni carte : il ne compte pas dans le total du catalogue et ne facilite pas la collection.
+- **Chaque boss perd ses points de vie à sa façon** : tentacules tranchés, glace brisée sur un trésor, toiles déchirées, feux éteints.
+- **À l’arrivée sur la page** : d’abord les dégâts des amis depuis la dernière visite, puis ses propres cartes, sans clic. Seize boosters prennent une seconde de plus qu’un seul.
+- Un point dans le menu et une ligne à la fin d’un booster rappellent qu’il y a des cartes à lancer. Le récapitulatif dit si le boss est tombé ou s’est enfui.
 
 ## Chromas et rangs (décidé le 2026-10-13)
 

@@ -1,3 +1,4 @@
+import type { Boss } from "./boss";
 import { type Card, RARITY_LABEL, type Rarity } from "./card";
 import { GOD_PACK_CHANCE } from "./booster";
 import { essences } from "./forge";
@@ -127,6 +128,36 @@ export function announceGodPack(player: string, cards: Pick<Card, "name" | "rari
     ].join("\n"),
     color: COLOR.transcendent,
     image: remoteImage(cards.at(-1)),
+  });
+}
+
+const count = new Intl.NumberFormat("fr-FR");
+
+// The boss of the week has just woken up.
+export function announceBoss(boss: Boss, health: number, art: string) {
+  return post({
+    title: `Boss de la semaine · ${boss.name}`,
+    description: [
+      `**${count.format(health)} points de vie.** Chaque booster ouvert le frappe, jusqu'à dimanche soir.`,
+      `Faible face à **${boss.weakness.name}** : ces cartes font trois fois plus de dégâts.`,
+      "S'il tombe avant samedi, le trophée est doré.",
+    ].join("\n"),
+    color: 0xf08a3c,
+    image: { url: art },
+  });
+}
+
+// The group has beaten it. `ranking` goes from the strongest player to the weakest.
+export function announceBossBeaten(boss: Boss, player: string, ranking: { name: string; damage: number }[], gold: boolean, art: string) {
+  return post({
+    title: `${boss.name} est tombé !`,
+    description: [
+      `**${player}** a porté le dernier coup. Un trophée ${gold ? "doré" : "d'acier"} attend chaque joueur qui l'a touché.`,
+      "",
+      ...ranking.slice(0, 15).map((h, i) => `${i + 1}. **${h.name}** · ${count.format(h.damage)} dégâts`),
+    ].join("\n"),
+    color: gold ? 0xf5c44e : 0x9db4b5,
+    image: { url: art },
   });
 }
 

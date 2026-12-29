@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useBossPending } from "./boss/pending";
 import { UserMenu } from "./UserMenu";
 
 const PAGES = [
   ["boosters", "/", "Boosters"],
+  ["boss", "/boss", "Boss"],
   ["collection", "/collection", "Collection"],
   ["albums", "/albums", "Albums"],
   ["catalogue", "/catalogue", "Catalogue"],
@@ -13,6 +15,7 @@ const PAGES = [
 
 // The bar shared by every page: name of the game, the places to go, the account.
 export function SiteHeader({ current }: { current?: (typeof PAGES)[number][0] }) {
+  const bossPending = useBossPending();
   return (
     <div className="masthead__bar">
       <p className="masthead__mark">WikiMaster LoL</p>
@@ -31,6 +34,11 @@ export function SiteHeader({ current }: { current?: (typeof PAGES)[number][0] })
             }}
           >
             {label}
+            {page === "boss" && bossPending && (
+              <span className="sitenav__dot">
+                <span className="sr-only">, tes cartes sont prêtes à frapper</span>
+              </span>
+            )}
           </Link>
         ))}
       </nav>

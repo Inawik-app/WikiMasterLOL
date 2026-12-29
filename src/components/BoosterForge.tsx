@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { claimSeal, forgeCard, type FreshSeal, giveDuplicate, keepDuplicate, openBooster, type OpenedCard, pickChroma, serverTime, setFavorite } from "@/app/actions";
 import { SEALS } from "@/lib/albums";
+import type { BossBlow } from "@/lib/bossfight";
 import { boosterStock, isGodPack, MAX_STOCK } from "@/lib/booster";
 import { RARITIES, RARITY_LABEL, type Rarity } from "@/lib/card";
 import { essences, essenceWord, isSecret } from "@/lib/forge";
 import { nextSealMilestone, PRICE, SEAL_CYCLE, SEAL_STEPS, sealReward, SECRET_RARITIES } from "@/lib/forge";
 import { RANKS } from "@/lib/upgrades";
 import { createClient } from "@/lib/supabase/client";
+import { setBossPending } from "./boss/pending";
 import { BoosterHistory } from "./BoosterHistory";
 import { CardDialog } from "./CardDialog";
 import { ChromaPicker } from "./ChromaPicker";
@@ -28,7 +31,7 @@ const FAILURE: Record<string, string> = {
 };
 
 // What is laid out on the bench, and where it came from.
-type Pack = { cards: OpenedCard[]; from: "booster" | "seal" | "forge"; seals: FreshSeal[] };
+type Pack = { cards: OpenedCard[]; from: "booster" | "seal" | "forge"; seals: FreshSeal[]; boss: BossBlow | null };
 
 // What a duplicate brought, as said on the buttons.
 const keptGain = (opened: OpenedCard) =>
@@ -131,12 +134,13 @@ export function BoosterForge() {
   const benchFree = !pack || allRevealed; // nothing left face down
 
   // Runs one server action, then lays its cards on the bench.
-  const run = async (from: Pack["from"], action: () => Promise<{ ok: true; cards: OpenedCard[]; seals?: FreshSeal[] } | { ok: false; reason: string }>) => {
+  const run = async (from: Pack["from"], action: () => Promise<{ ok: true; cards: OpenedCard[]; seals?: FreshSeal[]; boss?: BossBlow | null } | { ok: false; reason: string }>) => {
     setBusy(true);
     setMessage(null);
     const result = await action();
     if (result.ok) {
-      setPack({ cards: result.cards, from, seals: result.seals ?? [] });
+      setPack({ cards: result.cards, from, seals: result.seals ?? [], boss: result.boss ?? null });
+      if (result.boss) setBossPending(true);
       setFavs(new Set(result.cards.filter((opened) => opened.fav).map((opened) => opened.card.id)));
       setRevealed(0);
     } else {
@@ -346,6 +350,14 @@ export function BoosterForge() {
                 Album {s.album} : sceau {SEALS[s.seal].name}, +{essences(s.amount)}
               </span>
             ))}
+            {allRevealed && pack.boss && (
+              <span className="pack__boss">
+                {pack.boss.beaten
+                  ? `${pack.boss.name} n'y survivra pas : tu tiens le dernier coup.`
+                  : `Ces cartes valent ${count.format(pack.boss.damage)} dégâts contre ${pack.boss.name}.`}{" "}
+                <Link href="/boss">Les lancer</Link>
+              </span>
+            )}
           </p>
           {/* Once every card is face up: a duplicate that a friend is looking for. */}
           {allRevealed &&
