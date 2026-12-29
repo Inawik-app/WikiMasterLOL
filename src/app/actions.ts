@@ -5,8 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ddLoading, type FaceCard, type Look, thumb } from "@/components/CardFace";
 import { type Family, MAX_WANTED, SEALS, sealPay, sealsReached } from "@/lib/albums";
 import { boosterStock, drawBooster, ESSENCE, isGodPack } from "@/lib/booster";
-import { type BossKey, BOSSES, bossByKey, bossWeek, cardDamage } from "@/lib/boss";
-import { bossArt, type BossBlow, bossOfWeek, hunters, strikeBoss, weakTo } from "@/lib/bossfight";
+import { type BossKey, BOSSES, bossByKey, bossWeek } from "@/lib/boss";
+import { blowOf, bossArt, type BossBlow, bossOfWeek, hunters, strikeBoss } from "@/lib/bossfight";
 import { type Card, type Chroma, RARITIES, type Rarity } from "@/lib/card";
 import { albumById, cardById, cardPool, toFaceCard, toListCard } from "@/lib/catalogue";
 import { announceCardRank, announceDiscovery, announceGift, announceGodPack, announceSeal, announceWantedFound } from "@/lib/discord";
@@ -175,33 +175,33 @@ async function settleSeals(admin: SupabaseClient, userId: string, justGot: strin
 
 type Friend = { id: string; username: string };
 
-// Among duplicates just drawn, those a friend has put up as wanted, with who wants them. Each is
-// written down as an offer with what the duplicate gave, so that `giveDuplicate` can take it back.
-async function wantedDuplicates(admin: SupabaseClient, userId: string, rows: { card: string; outcome: string }[]) {
+// Among cards just drawn, those a friend has put up as wanted, with who wants them. A duplicate is
+// written down as an offer with what it gave, so that `giveDuplicate` can take it back.
+async function wantedByFriends(admin: SupabaseClient, userId: string, rows: { card: string; outcome: string }[]) {
   const wanted = new Map<string, Friend[]>();
-  const duplicates = rows.filter((row) => row.outcome !== "new");
-  if (!duplicates.length) return wanted;
   const { data } = await admin
     .from("wanted")
     .select("user_id, card_id")
-    .in("card_id", duplicates.map((row) => row.card))
+    .in("card_id", rows.map((row) => row.card))
     .is("found_at", null)
     .neq("user_id", userId);
   if (!data?.length) return wanted;
   const friends = await friendIds(admin, userId).catch(() => new Set<string>());
   const asked = data.filter((row) => friends.has(row.user_id));
   if (!asked.length) return wanted;
-  const offers = duplicates.filter((row) => asked.some((a) => a.card_id === row.card));
+  const offers = rows.filter((row) => row.outcome !== "new" && asked.some((a) => a.card_id === row.card));
   const [{ data: names }, { error }] = await Promise.all([
     admin.from("profiles").select("id, username").in("id", asked.map((a) => a.user_id)),
-    admin.from("duplicate_offers").upsert(
-      offers.map((row) => ({
-        user_id: userId,
-        card_id: row.card,
-        outcome: row.outcome,
-        essence: row.outcome === "essence" ? ESSENCE[cardById().get(row.card)!.rarity] : 0,
-      })),
-    ),
+    offers.length
+      ? admin.from("duplicate_offers").upsert(
+          offers.map((row) => ({
+            user_id: userId,
+            card_id: row.card,
+            outcome: row.outcome,
+            essence: row.outcome === "essence" ? ESSENCE[cardById().get(row.card)!.rarity] : 0,
+          })),
+        )
+      : { error: null },
   ]);
   if (error) return wanted;
   for (const row of asked) {
@@ -226,6 +226,7 @@ export type OpenedCard = {
   chroma?: boolean;
   fav?: boolean;
   wantedBy?: Friend[];
+  soughtBy?: string[]; // a new card that friends are looking for: their names
   given?: string; // set by the bench: the friend this duplicate went to
   chromas?: WornChromas;
 };
@@ -279,7 +280,7 @@ export async function openBooster(): Promise<BoosterResult> {
       .select("card_id, favorite, chromas, chroma, chroma_picks")
       .eq("user_id", s.user.id)
       .in("card_id", rows.map((row) => row.card)),
-    wantedDuplicates(s.admin, s.user.id, rows),
+    wantedByFriends(s.admin, s.user.id, rows),
     news.length ? settleSeals(s.admin, s.user.id, news) : null,
     strikeBoss(s.admin, s.user.id, drawn.map((d) => d.id)),
   ]);
@@ -298,7 +299,8 @@ export async function openBooster(): Promise<BoosterResult> {
         rank: row.outcome === "rank" ? (row.level ?? undefined) : undefined,
         chroma: row.outcome === "chroma" || undefined,
         fav: owned?.some((o) => o.card_id === row.card && o.favorite) || undefined,
-        wantedBy: wanted.get(row.card),
+        wantedBy: row.outcome === "new" ? undefined : wanted.get(row.card),
+        soughtBy: row.outcome === "new" ? wanted.get(row.card)?.map((friend) => friend.username) : undefined,
         chromas: (() => {
           const o = owned?.find((x) => x.card_id === row.card);
           return row.outcome === "chroma" && !wanted.has(row.card) && o && card.chromas?.length
@@ -440,6 +442,7 @@ export async function collectionState(friendId?: string, withCards = false): Pro
   // Chromas earned before they were drawn at random are drawn now.
   if (!friendId) await spendPicks(s.admin, s.user.id, owned);
   const cards = cardById();
+  const found = new Set(discoveries.map((d) => d.card_id));
   const revealed: Revealed[] = [];
   for (const d of discoveries) {
     const card = cards.get(d.card_id);
@@ -469,7 +472,8 @@ export async function collectionState(friendId?: string, withCards = false): Pro
         })
       : undefined,     discovered: discoveries.map((d) => d.card_id),
     essence: profile.data?.essence ?? 0,
-    wanted: wanted.data?.map((row) => row.card_id as string) ?? null,
+    // A notice for a card nobody has found must not say here which card it is.
+    wanted: wanted.data?.map((row) => row.card_id as string).filter((id) => found.has(id) || !isSecret(cards.get(id)?.rarity ?? "common")) ?? null,
   };
 }
 
@@ -705,11 +709,14 @@ export type AlbumSummary = {
   seals: number; // how many are won, 0 to 4
   cover?: Cover;
 };
-export type WantedCard = { card: FaceCard; pinnedAt: string };
-export type FriendWanted = { friend: Friend; card: FaceCard; have: boolean };
+// A secret card nobody has found, told only by its rarity and its place in an album.
+export type HiddenCard = { rarity: Rarity; album: { id: string; name: string }; slot: number };
+export type WantedCard = ({ card: FaceCard; hidden?: undefined } | { card?: undefined; hidden: HiddenCard }) & { pinnedAt: string };
+export type FriendWanted = ({ card: FaceCard; hidden?: undefined } | { card?: undefined; hidden: HiddenCard }) & { friend: Friend; have: boolean };
 export type AlbumsState = {
   albums: AlbumSummary[];
   fresh: FreshSeal[];
+  essence: number;
   // Null when notices are not available: the page then leaves them out.
   wanted: { mine: WantedCard[]; friends: FriendWanted[] } | null;
 };
@@ -743,7 +750,12 @@ export async function albumsState(): Promise<AlbumsState | "unavailable" | null>
       : sealsReached(have, total);
     return { id: album.id, family: album.family, name: album.name, have, total, seals, cover: coverOf(album.cards, owned) };
   });
-  return { albums, fresh: settled?.fresh ?? [], wanted: await wantedBoard(s.admin, s.user.id, owned) };
+  // Read once the seals are paid.
+  const [wanted, profile] = await Promise.all([
+    wantedBoard(s.admin, s.user.id, owned),
+    s.admin.from("profiles").select("essence").eq("id", s.user.id).single(),
+  ]);
+  return { albums, fresh: settled?.fresh ?? [], essence: profile.data?.essence ?? 0, wanted };
 }
 
 async function wantedBoard(admin: SupabaseClient, userId: string, owned: Set<string>): Promise<AlbumsState["wanted"]> {
@@ -758,21 +770,36 @@ async function wantedBoard(admin: SupabaseClient, userId: string, owned: Set<str
     admin.from("profiles").select("id, username").in("id", [...friends]),
   ]);
   if (error) return null;
+  const secret = data.map((row) => row.card_id as string).filter((id) => isSecret(cardById().get(id)?.rarity ?? "common"));
+  const { data: discovered } = secret.length ? await admin.from("discoveries").select("card_id").in("card_id", secret) : { data: [] };
+  const found = new Set(discovered?.map((row) => row.card_id));
   const board: NonNullable<AlbumsState["wanted"]> = { mine: [], friends: [] };
   for (const row of data) {
     const card = cardById().get(row.card_id);
     if (!card) continue; // left the catalogue since
-    if (row.user_id === userId) board.mine.push({ card: toListCard(card), pinnedAt: row.pinned_at });
+    const shown = isSecret(card.rarity) && !found.has(card.id) ? hide(card) : { card: toListCard(card) };
+    if (!shown) continue;
+    if (row.user_id === userId) board.mine.push({ ...shown, pinnedAt: row.pinned_at });
     else {
       const username = names?.find((n) => n.id === row.user_id)?.username ?? "Un ami";
-      board.friends.push({ friend: { id: row.user_id, username }, card: toListCard(card), have: owned.has(card.id) });
+      board.friends.push({ ...shown, friend: { id: row.user_id, username }, have: owned.has(card.id) });
     }
   }
   return board;
 }
 
-// One place of an album: a card, or a secret one nobody has found, of which only the rarity is told.
-export type AlbumSlot = { card: FaceCard; owned: boolean; look?: Look } | { card?: undefined; rarity: Rarity };
+// What may be told of a secret card nobody has found. Null when it is in no album any more.
+function hide(card: Card): { hidden: HiddenCard } | null {
+  for (const { id, name, cards } of albumById().values()) {
+    const slot = cards.findIndex((c) => c.id === card.id);
+    if (slot >= 0) return { hidden: { rarity: card.rarity, album: { id, name }, slot } };
+  }
+  return null;
+}
+
+// One place of an album: a card, or a secret one nobody has found, of which only the rarity is
+// told. `slot` is then what the browser names it by, `wanted` whether the player has a notice up.
+export type AlbumSlot = { card: FaceCard; owned: boolean; look?: Look } | { card?: undefined; rarity: Rarity; slot: number; wanted: boolean };
 
 export async function albumCards(albumId: string): Promise<AlbumSlot[] | null> {
   const s = await session();
@@ -783,18 +810,20 @@ export async function albumCards(albumId: string): Promise<AlbumSlot[] | null> {
   const ids = album.cards.map((c) => c.id);
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
   const secret = album.cards.filter((c) => isSecret(c.rarity)).map((c) => c.id);
-  const [mine, found] = await Promise.all([
+  const [mine, found, notices] = await Promise.all([
     Promise.all(
       parts.map((part) => s.admin.from("collection").select("card_id, copies, chroma").eq("user_id", s.user.id).in("card_id", part)),
     ),
     s.admin.from("discoveries").select("card_id").in("card_id", secret),
+    s.admin.from("wanted").select("card_id").eq("user_id", s.user.id).is("found_at", null),
   ]);
   if (found.error || mine.some((m) => m.error)) return null;
   const rows = new Map(mine.flatMap((m) => m.data as Row[]).map((row) => [row.card_id, row]));
   const known = new Set(found.data.map((row) => row.card_id));
-  return album.cards.map((card) => {
+  const sought = new Set(notices.data?.map((row) => row.card_id));
+  return album.cards.map((card, slot) => {
     const row = rows.get(card.id);
-    if (!row && isSecret(card.rarity) && !known.has(card.id)) return { rarity: card.rarity };
+    if (!row && isSecret(card.rarity) && !known.has(card.id)) return { rarity: card.rarity, slot, wanted: sought.has(card.id) };
     const look = row && {
       rank: isRanked(card) ? row.copies : undefined,
       colors: isRanked(card) ? undefined : card.chromas?.find((c) => c.id === row.chroma)?.colors,
@@ -807,19 +836,36 @@ export async function albumCards(albumId: string): Promise<AlbumSlot[] | null> {
 
 export type WantedResult = { ok: true } | Failure<"too-many" | "owned" | "undiscovered">;
 
-// Puts a card up as wanted, or takes the notice down. Only cards somebody in the group has
-// found: nobody could give the others, and a secret one must not be guessed by its id.
+// Puts a card up as wanted, or takes the notice down. A secret card nobody has found goes
+// through `setWantedSlot`: this one must not confirm an id that was guessed.
 export async function setWanted(cardId: string, wanted: boolean): Promise<WantedResult> {
   const s = await session();
   if (s.failure) return { ok: false, reason: s.failure };
-  if (typeof cardId !== "string" || !cardById().has(cardId)) return { ok: false, reason: "undiscovered" };
-  if (wanted !== true) {
-    const { error } = await s.admin.from("wanted").delete().eq("user_id", s.user.id).eq("card_id", cardId);
+  const card = typeof cardId === "string" ? cardById().get(cardId) : undefined;
+  if (!card) return { ok: false, reason: "undiscovered" };
+  if (wanted === true && isSecret(card.rarity)) {
+    const { data: found } = await s.admin.from("discoveries").select("card_id").eq("card_id", card.id).limit(1);
+    if (!found?.length) return { ok: false, reason: "undiscovered" };
+  }
+  return pinWanted(s.admin, s.user.id, card.id, wanted === true);
+}
+
+// The same for a card the player only knows by its place in an album. The answer says nothing
+// of which card it is.
+export async function setWantedSlot(albumId: string, slot: number, wanted: boolean): Promise<WantedResult> {
+  const s = await session();
+  if (s.failure) return { ok: false, reason: s.failure };
+  const card = typeof albumId === "string" && Number.isSafeInteger(slot) ? albumById().get(albumId)?.cards[slot] : undefined;
+  if (!card) return { ok: false, reason: "unavailable" };
+  return pinWanted(s.admin, s.user.id, card.id, wanted === true);
+}
+
+async function pinWanted(admin: SupabaseClient, userId: string, cardId: string, wanted: boolean): Promise<WantedResult> {
+  if (!wanted) {
+    const { error } = await admin.from("wanted").delete().eq("user_id", userId).eq("card_id", cardId);
     return error ? { ok: false, reason: "unavailable" } : { ok: true };
   }
-  const { data: found } = await s.admin.from("discoveries").select("card_id").eq("card_id", cardId).limit(1);
-  if (!found?.length) return { ok: false, reason: "undiscovered" };
-  const { error } = await s.admin.rpc("pin_wanted", { p_user: s.user.id, p_card: cardId, p_max: MAX_WANTED });
+  const { error } = await admin.rpc("pin_wanted", { p_user: userId, p_card: cardId, p_max: MAX_WANTED });
   if (!error) return { ok: true };
   if (error.message.includes("too_many")) return { ok: false, reason: "too-many" };
   if (error.message.includes("already_owned")) return { ok: false, reason: "owned" };
@@ -969,7 +1015,7 @@ export async function bossState(): Promise<BossState | "unavailable" | null> {
                   const card = cardById().get(id);
                   const own = card ? thumb(card.image, 480) : "";
                   const riot = card && ddLoading(card);
-                  return { image: riot ?? own, backup: riot && own, damage: cardDamage(weakTo(boss).has(id)) };
+                  return { image: riot ?? own, backup: riot && own, damage: blowOf(boss, id) };
                 }),
               ),
             }

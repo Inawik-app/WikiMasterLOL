@@ -315,14 +315,9 @@ export function BoosterForge() {
                       : opened.rank
                         ? `Doublon · rang ${RANKS[opened.rank - 1]}`
                         : opened.chroma
-                          ? "Doublon · un chroma débloqué"
+                          ? "Nouveau chroma débloqué"
                           : `Doublon · +${essences(opened.essence)}`}
                   </p>
-                  {opened.chromas && (
-                    <button type="button" className="pack__chroma" onClick={() => setZoomed(opened.card)}>
-                      Changer de chroma
-                    </button>
-                  )}
                 </li>
               ) : (
                 <li key={opened.card.id} className="pack__slot pack__slot--dealt" style={{ "--i": i } as CSSProperties}>
@@ -353,12 +348,30 @@ export function BoosterForge() {
             {allRevealed && pack.boss && (
               <span className="pack__boss">
                 {pack.boss.beaten
-                  ? `${pack.boss.name} n'y survivra pas : tu tiens le dernier coup.`
-                  : `Ces cartes valent ${count.format(pack.boss.damage)} dégâts contre ${pack.boss.name}.`}{" "}
-                <Link href="/boss">Les lancer</Link>
+                  ? `Ton booster a porté le dernier coup à ${pack.boss.name} !`
+                  : `Ton booster a infligé ${count.format(pack.boss.damage)} dégâts à ${pack.boss.name}.`}{" "}
+                Tu gardes toutes tes cartes. <Link href="/boss">Voir le combat</Link>
               </span>
             )}
           </p>
+          {/* A new card a friend is looking for: giving it means parting with it, so no button here. */}
+          {allRevealed &&
+            pack.cards.map(
+              (opened) =>
+                opened.soughtBy && (
+                  <div key={opened.card.id} className="offer">
+                    <p>
+                      <strong>
+                        {opened.soughtBy.join(" et ")} {opened.soughtBy.length > 1 ? "cherchent" : "cherche"} {opened.card.name}
+                      </strong>
+                      Tu viens de la trouver. Elle est à toi, mais tu peux l&apos;offrir : elle quitterait alors ta collection.
+                    </p>
+                    <Link href="/albums?vue=avis" className="forge__secondary offer__link">
+                      Voir les avis de recherche
+                    </Link>
+                  </div>
+                ),
+            )}
           {/* Once every card is face up: a duplicate that a friend is looking for. */}
           {allRevealed &&
             pack.cards.map(

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildAlbums } from "./albums.ts";
-import { BOSSES, bossHealth, bossWeek, partsGone, untilNextPart, weakCards } from "./boss.ts";
-import type { Card } from "./card.ts";
+import { BOSSES, bossHealth, cardDamage, DAMAGE, plainDamage, bossWeek, partsGone, untilNextPart, weakCards } from "./boss.ts";
+import { BOOSTER_SIZE, LAST_CARD_ODDS, ODDS } from "./booster.ts";
+import { type Card, RARITIES } from "./card.ts";
 
 const cards: Card[] = JSON.parse(readFileSync(new URL("../data/cards.json", import.meta.url), "utf8"));
 const albums = buildAlbums(cards, []);
@@ -38,9 +39,22 @@ test("the four bosses take turns", () => {
   assert.ok(bossWeek(new Date("2026-12-23T12:00:00Z")).boss, "a date before the first week still has one");
 });
 
+test("a rarer card strikes harder, and an average booster deals about 55", () => {
+  RARITIES.slice(1).forEach((rarity, i) => assert.ok(DAMAGE[rarity] > DAMAGE[RARITIES[i]], rarity));
+  assert.equal(cardDamage("epic", true), 3 * cardDamage("epic", false));
+  const average = RARITIES.reduce((sum, r) => sum + (DAMAGE[r] * ((BOOSTER_SIZE - 1) * ODDS[r] + LAST_CARD_ODDS[r])) / 100, 0);
+  assert.ok(average > 50 && average < 60, String(average));
+});
+
+test("health leaves out the luck of the rarest cards", () => {
+  assert.equal(plainDamage("common", false), DAMAGE.common);
+  assert.equal(plainDamage("transcendent", false), DAMAGE.epic);
+  assert.equal(plainDamage("mythic", true), 3 * DAMAGE.epic);
+});
+
 test("health follows the activity of the group", () => {
-  assert.equal(bossHealth(30_000, 1), 21_600);
-  assert.equal(bossHealth(30_000, 0.1), 10_800);
+  assert.equal(bossHealth(30_000, 1), 23_400);
+  assert.equal(bossHealth(30_000, 0.1), 11_700);
   assert.equal(bossHealth(0, 1), 500);
 });
 

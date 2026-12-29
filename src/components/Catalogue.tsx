@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buyCard, buyChroma, cardDetail, collectionState, type CollectionState, type Owned, pickChroma, setFavorite } from "@/app/actions";
+import { buyCard, buyChroma, cardDetail, collectionState, type CollectionState, type Owned, pickChroma, setFavorite, setWanted } from "@/app/actions";
 import { type CardType, RARITIES, RARITY_LABEL, type Rarity, type Source, SOURCE_LABEL, SOURCES, TYPE_LABEL, TYPE_SOURCE } from "@/lib/card";
 import { essences, isSecret, PRICE, SECRET_RARITIES } from "@/lib/forge";
 import { RANKS } from "@/lib/upgrades";
@@ -295,7 +295,7 @@ export function Catalogue({
       {!opened.owned && state.wanted && (
         <WantedButton
           key={opened.card.id}
-          cardId={opened.card.id}
+          pin={(next) => setWanted(opened.card.id, next)}
           wanted={state.wanted.includes(opened.card.id)}
           onChange={refresh}
         />

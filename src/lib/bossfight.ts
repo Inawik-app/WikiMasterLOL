@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
-import { type Boss, bossHealth, bossWeek, cardDamage, weakCards } from "./boss";
+import { type Boss, bossHealth, bossWeek, cardDamage, plainDamage, weakCards } from "./boss";
 import { albumById, cardById } from "./catalogue";
 import { announceBoss, announceBossBeaten } from "./discord";
 import { readAll } from "./supabase/server";
@@ -13,15 +13,17 @@ const HISTORY_MS = 28 * 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const weak = new Map<string, Set<string>>();
-export function weakTo(boss: Boss) {
+function weakTo(boss: Boss) {
   if (!weak.has(boss.key)) weak.set(boss.key, weakCards(boss, albumById().values()));
   return weak.get(boss.key)!;
 }
-const damageOf = (boss: Boss, cardIds: string[]) => cardIds.reduce((sum, id) => sum + cardDamage(weakTo(boss).has(id)), 0);
+// A card that left the catalogue since it was drawn counts as a common one.
+export const blowOf = (boss: Boss, cardId: string) => cardDamage(cardById().get(cardId)?.rarity ?? "common", weakTo(boss).has(cardId));
+const damageOf = (boss: Boss, cardIds: string[]) => cardIds.reduce((sum, id) => sum + blowOf(boss, id), 0);
 export const bossArt = (boss: Boss) => cardById().get(boss.card)?.image ?? "";
 
 // What the cards drawn by the whole group over the last four weeks would have dealt to this
-// boss, per week. A group that started less than four weeks ago is measured on what there is.
+// boss, per week, without the luck of the rarest ones. A group that started less than four weeks ago is measured on what there is.
 async function weeklyDamage(admin: SupabaseClient, boss: Boss, now: Date) {
   const rows = await readAll<{ card_id: string; drawn_at: string }>((from, to) =>
     admin
@@ -35,7 +37,8 @@ async function weeklyDamage(admin: SupabaseClient, boss: Boss, now: Date) {
   );
   if (!rows.length) return 0;
   const weeks = Math.max(1, (now.getTime() - Date.parse(rows[0].drawn_at)) / WEEK_MS);
-  return damageOf(boss, rows.map((row) => row.card_id)) / weeks;
+  const plain = (id: string) => plainDamage(cardById().get(id)?.rarity ?? "common", weakTo(boss).has(id));
+  return rows.reduce((sum, row) => sum + plain(row.card_id), 0) / weeks;
 }
 
 // The boss of this week, as it stands. The first request of the week wakes it up and tells the

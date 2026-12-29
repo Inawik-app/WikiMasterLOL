@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { bossState, type BossState, sawHits, sawVictory } from "@/app/actions";
-import { type Boss, bossByKey, partsGone, untilNextPart } from "@/lib/boss";
+import { type Boss, bossByKey, DAMAGE, partsGone, untilNextPart } from "@/lib/boss";
 import { createClient } from "@/lib/supabase/client";
 import { setBossPending } from "./pending";
 import { SCENES } from "./scenes";
@@ -178,7 +178,7 @@ function Fight({ state, fight, boss, forget }: FightProps) {
     if (queue) {
       const broken = partsGone(volley.to, max, boss.parts) - partsGone(volley.to + queue.damage, max, boss.parts);
       said.push(
-        `${queue.boosters > 1 ? `${queue.boosters} boosters lancés` : "Ton booster est lancé"} : ${damage(queue.damage)}` +
+        `${queue.boosters > 1 ? `Tes ${queue.boosters} derniers boosters ont` : "Ton dernier booster a"} infligé ${damage(queue.damage)}` +
           (broken > 0 ? `, ${broken} ${boss.broken[broken > 1 ? 1 : 0]}.` : "."),
       );
     } else if (volley.friends) said.push(`Tes amis ont infligé ${damage(volley.friends)} depuis ta dernière visite.`);
@@ -238,6 +238,9 @@ function Fight({ state, fight, boss, forget }: FightProps) {
           <ul className="boss__facts">
             <Fact icon={TARGET} tone="ember" title={`Faible face à ${boss.weakness.name}`}>
               dégâts triplés pour les cartes de la région et de ses champions
+            </Fact>
+            <Fact icon={BLADE} tone="ivory" title="Plus une carte est rare, plus elle frappe fort">
+              de {DAMAGE.common} dégâts pour une commune à {count.format(DAMAGE.transcendent)} pour une transcendante
             </Fact>
             <Fact icon={CLOCK} tone="hextech" title={remaining(until)}>
               il s&apos;enfuit dimanche à {hour.format(new Date(fight.end))}
@@ -300,6 +303,7 @@ const TARGET = (
     <path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4" />
   </>
 );
+const BLADE = <path d="M20 3.5 9.5 14M20 3.5h-4.5L6.5 12.5l5 5 9-9zM4.5 14.5l5 5M7 17l-3.5 3.5" />;
 const CLOCK = (
   <>
     <circle cx="12" cy="12" r="8.5" />

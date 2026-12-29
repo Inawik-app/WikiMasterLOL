@@ -862,16 +862,6 @@
     pointer-events: none;
   }
   /* On the bench: the duplicate unlocked a chroma, here is where to change it. */
-  .pack__chroma {
-    justify-self: center;
-    margin-top: 0.5rem;
-    padding: 0.5rem 0.9rem;
-    min-height: 2.75rem;
-    border-radius: 2px;
-    background: var(--color-ember);
-    font-weight: 600;
-    color: var(--color-forge-950);
-  }
   /* The original look, as a swatch: the card’s own brass. */
   .chromas__swatch--original {
     background: linear-gradient(135deg, var(--color-brass) 50%, var(--color-forge-700) 50%);
@@ -1884,6 +1874,54 @@
     line-height: 1.1;
     color: var(--color-ivory);
   }
+  /* The essence the player has, where it can be spent or won. */
+  .purse {
+    color: var(--color-mist);
+    font-variant-numeric: tabular-nums;
+  }
+  .purse strong {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 400;
+    color: var(--color-ivory);
+  }
+  .masthead + .purse {
+    margin-block: 1rem 0.6rem;
+  }
+  .album__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    width: 100%;
+  }
+  .album__secret {
+    max-width: 70ch;
+    margin-bottom: 1.5rem;
+    line-height: 1.45;
+    color: var(--color-mist);
+  }
+  .album__secret strong {
+    display: block;
+    font-weight: 600;
+    color: var(--color-ivory);
+  }
+  .unknown {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100vw - 2rem, 30rem);
+    line-height: 1.5;
+  }
+  .unknown__rarity {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--gem) 70%, white);
+  }
+  .unknown__rarity svg {
+    width: 1.7rem;
+  }
   .albums__none {
     font-size: 1.05rem;
     color: var(--color-mist);
@@ -2195,6 +2233,10 @@
   .offer p {
     flex: 1 1 20rem;
     max-width: 60ch;
+  }
+  .offer__link {
+    display: inline-flex;
+    align-items: center;
   }
   .offer strong {
     display: block;
@@ -2713,6 +2755,9 @@
   }
   .boss__facts [data-tone="ember"] svg {
     stroke: var(--color-ember);
+  }
+  .boss__facts [data-tone="ivory"] svg {
+    stroke: var(--color-ivory);
   }
   .boss__facts [data-tone="hextech"] svg {
     stroke: var(--color-hextech);
@@ -3250,7 +3295,6 @@
     .card[data-chroma] .card__art::after,
     .anvil[data-chroma] .anvil__art::after,
     .card__chroma,
-    .pack__chroma,
     .gift-box,
     .rank,
     .rank__gem,

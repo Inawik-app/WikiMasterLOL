@@ -1,4 +1,4 @@
-import { partsGone } from "@/lib/boss";
+import { partsGone, STRONG_BLOW } from "@/lib/boss";
 
 // The animated scene of the boss page, drawn on two canvases: the boss behind the text, the
 // cards thrown at it in front. What is specific to a boss (what it is made of and how it breaks)
@@ -298,7 +298,7 @@ export function createStage(options: {
         return { x: width / 2 + m * spread * q, y: height * 0.55 + m * m * 70 + (1 - q) * height * 0.6, turn: m * 0.5 * q };
       };
       const paintCard = (card: Flying, x: number, y: number, turn: number, scale: number) => {
-        const strong = card.damage > 10;
+        const strong = card.damage >= STRONG_BLOW;
         const img = images[card.art];
         f.save();
         f.translate(x, y);
@@ -326,13 +326,14 @@ export function createStage(options: {
         const show = last || clock - lastNumber >= (own > 10 ? 0.36 : 0);
         setHp(last ? queue.to : hp - card.damage, show);
         if (show) {
-          numbers.push({ x: at.x, y: at.y - 14, text: `−${pending}`, life: 1, strong: pending >= 30, colour: pending >= 30 ? "#ffb06b" : "#ece5d3" });
+          numbers.push({ x: at.x, y: at.y - 14, text: `−${pending}`, life: 1, strong: pending >= STRONG_BLOW, colour: pending >= STRONG_BLOW ? "#ffb06b" : "#ece5d3" });
           pending = 0;
           lastNumber = clock;
         }
-        slashes.push({ at, angle: random(-1, 1), life: 0.9, strong: card.damage > 10 });
+        slashes.push({ at, angle: random(-1, 1), life: 0.9, strong: card.damage >= STRONG_BLOW });
         burstAt(at, own > 10 ? 10 : 34);
-        shaking = Math.max(shaking, card.damage > 10 ? 9 : 5);
+        shaking = Math.max(shaking, card.damage >= 60 ? 18 : card.damage >= STRONG_BLOW ? 9 : 5);
+        if (card.damage >= 60) flashing = Math.max(flashing, 0.35); // legendary and up
       };
 
       const finish = () => {

@@ -36,7 +36,7 @@ export function SiteHeader({ current }: { current?: (typeof PAGES)[number][0] })
             {label}
             {page === "boss" && bossPending && (
               <span className="sitenav__dot">
-                <span className="sr-only">, tes cartes sont prêtes à frapper</span>
+                <span className="sr-only">, tes derniers boosters ont touché le boss</span>
               </span>
             )}
           </Link>

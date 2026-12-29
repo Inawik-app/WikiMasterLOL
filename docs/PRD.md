@@ -151,8 +151,9 @@ Réglé dans `src/lib/albums.ts`.
 - **Familles** : champions (le champion, ses skins, ses compétences, les récits et vidéos qui ne parlent que de lui), univers de skins (`src/data/skin-lines.json`), régions, sets de TFT, équipes e-sport. Un album a au moins cinq cartes ; une carte peut être dans plusieurs albums.
 - **Sceaux** : Bronze à 25 %, Argent à 50 %, Or à 75 %, Maître à 100 %. L’essence dépend de la taille de l’album : 1, 3, 6 et 20 essences par carte de l’album (Maître Yi, 27 cartes : 30, 80, 160, 540). Simulé : environ deux tiers de ce que rapportent les doublons.
 - Un sceau gagné le reste, même si une carte est donnée ensuite. Ceux déjà atteints au lancement sont affichés mais pas payés.
+- **Cartes cachées** : l’album dit combien de cartes restent secrètes et pourquoi. La réserve d’essence du joueur est affichée sur la page et dans chaque album.
 - **À portée de main** : les quatre albums à cinq cartes ou moins d’un sceau qui paient le mieux par carte, deux au plus par famille.
-- **Avis de recherche** : trois cartes au plus, seulement des cartes que quelqu’un du groupe a déjà trouvées. L’avis disparaît tout seul quand la carte arrive, avec une annonce Discord.
+- **Avis de recherche** : trois cartes au plus, que quelqu’un du groupe les ait déjà trouvées ou non. Une carte secrète que personne n’a trouvée (légendaire ou plus) se demande depuis son album, sans que son nom soit révélé : l’avis ne montre que sa rareté et l’album ; il montre la carte dès qu’elle est découverte. Celui qui ouvre une nouvelle carte recherchée par un ami en est prévenu à la fin du booster. L’avis disparaît tout seul quand la carte arrive, avec une annonce Discord.
 - **Doublon recherché** : en ouvrant un booster, un doublon qu’un ami recherche peut lui être donné ; le joueur garde sa carte mais rend ce que le doublon lui avait apporté (essence, rang ou chroma). Depuis le panneau des avis, c’est sa propre carte qu’il donne.
 
 ## Boss de la semaine (décidé le 2026-12-29)
@@ -160,19 +161,19 @@ Réglé dans `src/lib/albums.ts`.
 Réglé dans `src/lib/boss.ts`.
 
 - **Calendrier** : un boss du lundi (minuit, heure de Paris) au récapitulatif du dimanche. Quatre se relaient : Nagakabouros, Yéti ancien, Vilemaw, Atakhan. Celui qui s’enfuit revient à son tour, avec des points de vie neufs.
-- **Dégâts** : 10 par carte, 30 si le boss y est faible, doublons compris. Il est faible face à une région : ses cartes et celles de ses champions. Les dégâts comptent dès l’ouverture du booster ; la page ne fait que les rejouer.
-- **Points de vie** : 72 % de ce que le groupe inflige en une semaine, mesuré sur les quatre dernières. Un boss réveillé en cours de semaine en a moins. Estimé : battu presque chaque semaine, doré une semaine sur trois.
+- **Dégâts** : selon la rareté de la carte, doublons compris : 5, 10, 15, 25, 60, 150, 350 et 1 000 de commun à transcendant (`DAMAGE`), triplés si le boss y est faible. Un booster moyen inflige environ 55 dégâts. Il est faible face à une région : ses cartes et celles de ses champions. Les dégâts comptent dès l’ouverture du booster ; la page ne fait que les rejouer.
+- **Points de vie** : 78 % de ce que le groupe inflige en une semaine, mesuré sur les quatre dernières, sans compter la chance : à partir de légendaire, une carte n’y pèse pas plus qu’une épique. Un gros tirage est donc un bonus contre le boss, jamais une condition pour le battre. Un boss réveillé en cours de semaine en a moins. Mesuré sur les tirages de novembre et décembre 2026 : battu chaque semaine, doré une semaine sur trois.
 - **Trophée** : pour chaque joueur qui l’a touché, doré s’il tombe avant samedi, d’acier sinon. Ni essence ni carte : il ne compte pas dans le total du catalogue et ne facilite pas la collection.
 - **Chaque boss perd ses points de vie à sa façon** : tentacules tranchés, glace brisée sur un trésor, toiles déchirées, feux éteints.
 - **À l’arrivée sur la page** : d’abord les dégâts des amis depuis la dernière visite, puis ses propres cartes, sans clic. Seize boosters prennent une seconde de plus qu’un seul.
-- Un point dans le menu et une ligne à la fin d’un booster rappellent qu’il y a des cartes à lancer. Le récapitulatif dit si le boss est tombé ou s’est enfui.
+- Un point dans le menu et une ligne à la fin d’un booster disent que le booster a touché le boss. Les textes disent toujours que les dégâts sont déjà infligés et que le joueur garde ses cartes : la page ne se présente jamais comme une action à faire. Le récapitulatif dit si le boss est tombé ou s’est enfui.
 
 ## Chromas et rangs (décidé le 2026-10-13)
 
 Réglé dans `src/lib/upgrades.ts`. Un doublon ne donne plus toujours de l’essence :
 
 - **Skin avec chromas** : chaque doublon débloque au hasard un chroma que le joueur n’a pas encore, et le porte aussitôt, jusqu’à les avoir tous (le choix manuel a été retiré le 2026-12-29). Le chroma porté colore le cadre de la carte et teinte son illustration ; on peut en changer ou revenir à l’original à tout moment.
-- **Repérer les chromas** : un rond dans le coin des skins à chromas (aux couleurs du chroma porté) ; filtre « Skins à chromas » dans la collection ; sur l’établi, un doublon qui débloque un chroma affiche « Changer de chroma », qui ouvre la carte avec ses chromas.
+- **Repérer les chromas** : un rond dans le coin des skins à chromas (aux couleurs du chroma porté) ; filtre « Skins à chromas » dans la collection ; sur l’établi, un doublon qui débloque un chroma affiche seulement « Nouveau chroma débloqué » ; cliquer la carte permet d’en changer.
 - **Aperçu et confirmation** : cliquer une pastille montre le chroma sur la carte sans rien changer ; un bouton dit ensuite ce que fait la confirmation (porter, acheter avec son prix, revenir à l’original) ; « Annuler » rend l’apparence actuelle.
 - **Achat d’un chroma** : un chroma verrouillé s’achète aussi en essence, sans attendre un doublon. Prix selon la rareté du skin (`CHROMA_PRICE` dans `src/lib/forge.ts`) : 100, 150, 250, 400, 800, 1 500, 3 000, 6 000 de commun à transcendant.
 - **Skin « héros de guerre »** : chaque doublon monte la carte d’un rang, de Fer à Challenger (dix rangs, le premier exemplaire est Fer). Le cadre prend le métal du rang ; à partir d’Émeraude un reflet parcourt la carte, à partir de Maître le cadre pulse, Challenger est irisé. Un skin héros de guerre monte en rang et ne débloque pas de chromas.

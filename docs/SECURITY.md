@@ -44,7 +44,7 @@ Seules entrées utilisateur : le pseudo (longueur et caractères validés côté
 
 ## Limitation des abus
 
-Albums : le contenu d'un album ne révèle, pour une carte secrète que personne n'a trouvée, que sa rareté. Les sceaux et leur essence sont calculés par le serveur. Des amis pourraient se prêter les mêmes cartes pour toucher chacun les sceaux d'un album : accepté pour un groupe d'amis.
+Albums : le contenu d'un album ne révèle, pour une carte secrète que personne n'a trouvée, que sa rareté et sa place dans l'album. Un avis de recherche sur elle passe par cette place (`setWantedSlot`) : son identifiant ne part jamais au navigateur, ni chez le joueur ni chez ses amis. Les sceaux et leur essence sont calculés par le serveur. Des amis pourraient se prêter les mêmes cartes pour toucher chacun les sceaux d'un album : accepté pour un groupe d'amis.
 
 Boss : le navigateur ne déclare jamais de dégâts, il ne fait que rejouer ceux que le serveur a comptés à l'ouverture du booster. Il peut seulement marquer ses propres coups et victoires comme vus.
 

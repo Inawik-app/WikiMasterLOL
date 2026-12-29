@@ -1,5 +1,6 @@
 // The boss of the week: who it is, what hurts it, and when it comes and goes.
 import type { Album } from "./albums.ts";
+import type { Rarity } from "./card.ts";
 
 export type BossKey = "nagakabouros" | "yeti" | "vilemaw" | "atakhan";
 export type Boss = {
@@ -87,7 +88,24 @@ export const bossByKey = (key: string) => BOSSES.find((boss) => boss.key === key
 
 // --- Damage --------------------------------------------------------------------
 
-export const cardDamage = (weak: boolean) => (weak ? 30 : 10);
+// The rarer the card, the harder it strikes. An average booster deals about 55, close to the 50
+// of the first version, when every card dealt 10: the boss then standing kept its health.
+export const DAMAGE: Record<Rarity, number> = {
+  common: 5,
+  uncommon: 10,
+  rare: 15,
+  epic: 25,
+  legendary: 60,
+  mythic: 150,
+  ultimate: 350,
+  transcendent: 1000,
+};
+export const cardDamage = (rarity: Rarity, weak: boolean) => DAMAGE[rarity] * (weak ? 3 : 1);
+// What a card counts for when the health of a boss is worked out: from legendary up, no more
+// than an epic. A lucky draw is then a bonus against the boss, never something it expects.
+export const plainDamage = (rarity: Rarity, weak: boolean) => Math.min(DAMAGE[rarity], DAMAGE.epic) * (weak ? 3 : 1);
+// From here a blow is shown as a strong one: epic and up, or a rare card it is weak to.
+export const STRONG_BLOW = 25;
 
 // The ids of the cards that strike three times harder.
 export function weakCards(boss: Boss, albums: Iterable<Album>): Set<string> {
@@ -100,10 +118,10 @@ export function weakCards(boss: Boss, albums: Iterable<Album>): Set<string> {
   return ids;
 }
 
-// Health is a share of what the group deals in an ordinary week. Measured on two months of real
-// draws (about 540 boosters a week): at 72 %, the boss falls every week the group plays as
+// Health is a share of what the group deals in an ordinary week, luck left out (`plainDamage`). Measured on two months of real
+// draws (about 540 boosters a week): at 78 %, the boss falls every week the group plays as
 // usual, and before Saturday about one week in three. Below half of the usual activity it flees.
-const HEALTH_SHARE = 0.72;
+const HEALTH_SHARE = 0.78;
 const MIN_HEALTH = 500;
 // `left` is the share of the week still to come: a boss woken late has less to lose.
 export const bossHealth = (weeklyDamage: number, left: number) =>

@@ -139,7 +139,7 @@ export function announceBoss(boss: Boss, health: number, art: string) {
     title: `Boss de la semaine · ${boss.name}`,
     description: [
       `**${count.format(health)} points de vie.** Chaque booster ouvert le frappe, jusqu'à dimanche soir.`,
-      `Faible face à **${boss.weakness.name}** : ces cartes font trois fois plus de dégâts.`,
+      `Faible face à **${boss.weakness.name}** : ces cartes font trois fois plus de dégâts. Plus une carte est rare, plus elle frappe fort.`,
       "S'il tombe avant samedi, le trophée est doré.",
     ].join("\n"),
     color: 0xf08a3c,

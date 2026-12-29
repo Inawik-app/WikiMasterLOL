@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { albumsState, type AlbumsState, type AlbumSummary, type FreshSeal } from "@/app/actions";
 import { FAMILIES, type Family, FAMILY_LABEL, SEALS, sealNeed, sealPay } from "@/lib/albums";
-import { essences } from "@/lib/forge";
+import { essences, essenceWord } from "@/lib/forge";
 import { createClient } from "@/lib/supabase/client";
 import { fold } from "@/lib/text";
 import { AlbumSeal, Gauge } from "./AlbumSeal";
@@ -154,7 +154,8 @@ export function Albums() {
               ← {FAMILY_LABEL[album.family]}
             </button>
           }
-          wanted={board && new Set(board.mine.map(({ card }) => card.id))}
+          wanted={board && new Set(board.mine.flatMap(({ card }) => card?.id ?? []))}
+          essence={ready.essence}
           onChange={refresh}
         />
       </>
@@ -163,7 +164,7 @@ export function Albums() {
 
   const near = withinReach(ready.albums);
   // Two friends may want the same card: it counts once.
-  const giveable = [...new Map(board?.friends.filter((w) => w.have).map((w) => [w.card.id, w])).values()];
+  const giveable = [...new Map(board?.friends.flatMap((w) => (w.have && w.card ? [[w.card.id, { ...w, card: w.card }] as const] : []))).values()];
   const tabs: [Tab, string][] = [
     ["home", "À portée de main"],
     ...(board ? [["wanted", "Avis de recherche"] as [Tab, string]] : []),
@@ -173,6 +174,9 @@ export function Albums() {
   return frame(
     <>
       <GemDefs />
+      <p className="purse">
+        <strong>{count.format(ready.essence)}</strong> {essenceWord(ready.essence)}
+      </p>
       {freshNote}
       <div className="bench albums__bench">
         <div ref={tabRow} className="tabs" role="group" aria-label="Familles d'albums">

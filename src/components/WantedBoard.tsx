@@ -1,17 +1,36 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { type AlbumsState, type FriendWanted, giveToFriend, setWanted } from "@/app/actions";
+import { type AlbumsState, type HiddenCard, giveToFriend, setWanted, setWantedSlot } from "@/app/actions";
 import { MAX_WANTED } from "@/lib/albums";
+import { RARITY_LABEL } from "@/lib/card";
 import { CardFace, cardClass, cardLabel, type FaceCard } from "./CardFace";
+import { Gem } from "./Gem";
 
-function Notice({ card, note, children }: { card: FaceCard; note: string; children: ReactNode }) {
+function Notice({ card, hidden, note, children }: { card?: FaceCard; hidden?: HiddenCard; note: string; children: ReactNode }) {
   return (
     <li className="notice">
       <p className="notice__title">Avis de recherche</p>
-      <div className={cardClass(card)} data-rarity={card.rarity} role="img" aria-label={cardLabel(card)}>
-        <CardFace card={card} />
-      </div>
+      {card && (
+        <div className={cardClass(card)} data-rarity={card.rarity} role="img" aria-label={cardLabel(card)}>
+          <CardFace card={card} />
+        </div>
+      )}
+      {hidden && (
+        <>
+          <div className="card card--locked" data-rarity={hidden.rarity} aria-hidden="true">
+            <span className="card__art">
+              <Gem rarity={hidden.rarity} className="card__sigil" />
+            </span>
+            <Gem rarity={hidden.rarity} className="card__gem" />
+          </div>
+          <p className="notice__note">
+            Carte inconnue, {RARITY_LABEL[hidden.rarity].toLowerCase()}
+            <br />
+            Album {hidden.album.name}
+          </p>
+        </>
+      )}
       <p className="notice__note">{note}</p>
       {children}
     </li>
@@ -35,7 +54,7 @@ export function WantedBoard({ board, onChange }: { board: NonNullable<AlbumsStat
     setBusy(false);
   };
   // This gives the player's own copy, unlike a wanted duplicate on the bench: it is asked first.
-  const give = ({ card, friend }: FriendWanted) => {
+  const give = (card: FaceCard, friend: { id: string; username: string }) => {
     if (!window.confirm(`Donner ${card.name} à ${friend.username} ? La carte quitte ta collection, avec son rang et ses chromas.`)) return;
     run(
       () => giveToFriend(friend.id, [card.id], 0),
@@ -54,13 +73,18 @@ export function WantedBoard({ board, onChange }: { board: NonNullable<AlbumsStat
       <section className="albums__part" aria-labelledby="mine-title">
         <h2 id="mine-title">Les tiens</h2>
         <ul className="notices">
-          {board.mine.map(({ card, pinnedAt }) => (
-            <Notice key={card.id} card={card} note={`Affiché depuis le ${since.format(new Date(pinnedAt))}`}>
+          {board.mine.map(({ card, hidden, pinnedAt }) => (
+            <Notice key={card?.id ?? `${hidden?.album.id}/${hidden?.slot}`} card={card} hidden={hidden} note={`Affiché depuis le ${since.format(new Date(pinnedAt))}`}>
               <button
                 type="button"
                 className="forge__secondary"
                 disabled={busy}
-                onClick={() => run(() => setWanted(card.id, false), null, "L'avis n'a pas été retiré. Réessaie dans un instant.")}
+                onClick={() =>
+                  run(
+                    () => (hidden ? setWantedSlot(hidden.album.id, hidden.slot, false) : setWanted(card.id, false)),
+                    null, "L'avis n'a pas été retiré. Réessaie dans un instant.",
+                  )
+                }
               >
                 Retirer l&apos;avis
               </button>
@@ -81,13 +105,18 @@ export function WantedBoard({ board, onChange }: { board: NonNullable<AlbumsStat
         {board.friends.length ? (
           <ul className="notices">
             {board.friends.map((wanted) => (
-              <Notice key={`${wanted.friend.id}/${wanted.card.id}`} card={wanted.card} note={`Recherchée par ${wanted.friend.username}`}>
-                {wanted.have ? (
-                  <button type="button" className="anvil__buy" disabled={busy} onClick={() => give(wanted)}>
+              <Notice
+                key={`${wanted.friend.id}/${wanted.card?.id ?? `${wanted.hidden?.album.id}/${wanted.hidden?.slot}`}`}
+                card={wanted.card}
+                hidden={wanted.hidden}
+                note={`Recherchée par ${wanted.friend.username}`}
+              >
+                {wanted.have && wanted.card ? (
+                  <button type="button" className="anvil__buy" disabled={busy} onClick={() => give(wanted.card, wanted.friend)}>
                     Donner la mienne
                   </button>
                 ) : (
-                  <p className="notice__none">Tu ne l&apos;as pas encore</p>
+                  <p className="notice__none">{wanted.hidden ? "Personne ne l'a encore trouvée" : "Tu ne l'as pas encore"}</p>
                 )}
               </Notice>
             ))}
