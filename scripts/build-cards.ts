@@ -451,13 +451,13 @@ async function withModeArt(list: Handmade[]): Promise<Handmade[]> {
 }
 
 // The players’ own League accounts: their profile icon over the art of a champion or skin card.
-function accountCards(cards: Card[]): Card[] {
+export function accountCards(cards: Card[]): Card[] {
   return ACCOUNTS.map((account) => {
     const [name, tag] = account.riotId.split("#");
     const art = cards.find((c) => (c.type === "champion" || c.type === "skin") && c.name.trim() === account.art);
     if (!art) throw new Error(`no champion or skin card named ${account.art}`);
     return {
-      id: `account:${account.riotId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      id: `account:${(account.was ?? account.riotId).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       type: "account",
       name,
       subtitle: `#${tag} · EUW`,

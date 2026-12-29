@@ -330,10 +330,12 @@ export const STARS = ["Rekkles", "Bdd", "Kiin", "Peyz", "Lehends", "Hans Sama", 
 // `icon` is the profile icon id, `art` the name of the champion or skin card shown behind it:
 // the profile background chosen in the client when known, else the champion with the most
 // mastery. Read by hand from the public profiles on 2026-10-13; update here when they change.
-export const ACCOUNTS: { riotId: string; icon: number; art: string; main: string }[] = [
+// A renamed account keeps its first Riot ID in `was`: the card id comes from it, and players own it.
+export const ACCOUNTS: { riotId: string; was?: string; icon: number; art: string; main: string }[] = [
   { riotId: "Azoth999#AZOTH", icon: 5534, art: "Maître Yi fleur spirituelle prestige", main: "Maître Yi" },
   { riotId: "Amplix#EUW", icon: 6760, art: "Braum cocktails", main: "Alistar" },
   { riotId: "Splatox#EUW", icon: 4380, art: "iG Fiora", main: "Fiora" },
   { riotId: "FigueUniforme#help", icon: 5488, art: "Teemo abeille", main: "Nami" },
-  { riotId: "IXKIXKIXI#IXIKI", icon: 29, art: "LeBlanc", main: "Akali" },
+  { riotId: "kong strong#adict", was: "IXKIXKIXI#IXIKI", icon: 29, art: "LeBlanc", main: "Akali" },
+  { riotId: "pupuce22#EUW", icon: 905, art: "Warwick", main: "Warwick" },
 ];
