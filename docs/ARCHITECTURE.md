@@ -52,6 +52,7 @@ Meraki est la source la plus fragile (bénévole, parfois en retard de plusieurs
 - 2026-11-12 — CommunityDragon tombe parfois en panne partielle. Les champions et skins portent leur nom Data Dragon (`dd`) : leurs images viennent d’abord de Riot (Data Dragon, rapide), CommunityDragon servant de secours (`Art` dans `CardFace.tsx`), une image sans copie se masque au lieu d’afficher une icône cassée.
 - 2026-12-29 — L’animation des boss est dessinée sur un `<canvas>`, sans bibliothèque. Les illustrations viennent toujours de Riot : tentacules découpés, ciel repeint et yéti doré sont fabriqués dans le navigateur. Le dépôt ne garde que `public/boss/nagakabouros-stencil.webp`, un pochoir de silhouettes sans aucun dessin. Ne jamais relire les pixels de ces canvas : le navigateur l’interdit pour une image d’un autre site.
 - 2026-12-29 — Le boss de la semaine est créé par la première requête qui en a besoin, pas par une tâche planifiée : rien à régler chez Vercel. La clé primaire (la semaine) empêche d’en créer deux.
+- 2026-12-29 — Une carte ne quitte jamais le catalogue : les joueurs la possèdent par son identifiant. `npm run cards` relit le `cards.json` en place, y garde les cartes disparues des sources (joueur sans équipe, ligue renommée), rend son ancien identifiant à une carte qui en a changé (même type, même nom) et s’arrête s’il en manque une (`keepOldIds` dans `scripts/build-cards.ts`). Une image morte devient un emblème. Conséquence : retirer une entrée de `scripts/handmade.ts` ne retire pas sa carte du jeu.
 
 ## 4. Qui a le droit de toucher quoi ?
 

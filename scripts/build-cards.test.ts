@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Card } from "../src/lib/card.ts";
-import { championRarity, check, decodeEntities, distinctNames, playerRarity, skinRarity, songRarity, teamRarity } from "./build-cards.ts";
+import { championRarity, check, decodeEntities, distinctNames, keepOldIds, playerRarity, skinRarity, songRarity, teamRarity } from "./build-cards.ts";
 
 test("skin rarity adds up Riot tier, availability and age", () => {
   assert.equal(skinRarity(12001, "kNoRarity", { availability: "Limited", release: "2009-06-13" }), "ultimate"); // Black Alistar
@@ -80,4 +80,13 @@ test("namesakes get a tag, the first type keeps the bare name", () => {
     { ...card("5", "tft"), name: "Seule" },
   ]).map((c) => c.name);
   assert.deepEqual(names, ["Annie", "Annie - Runeterra", "Annie - TFT Set 3", "Annie - TFT Set 14", "Seule"]);
+});
+
+test("no card id ever leaves the catalogue", () => {
+  const card = (id: string, name: string, type = "player") => ({ id, name, type, rarity: "rare", image: "/emblems/x.svg" }) as Card;
+  const previous = [card("player:1", "Faker"), card("player:2", "Lehends"), card("player:legend-deft", "Deft")];
+  const { cards, gone } = keepOldIds([card("player:1", "Faker"), card("player:9", "Deft"), card("team:9", "Lehends", "team")], previous);
+  // Deft came back with a new id: same card. Lehends has no team any more: kept as it was.
+  assert.deepEqual(cards.map((c) => c.id), ["player:1", "player:legend-deft", "team:9"]);
+  assert.deepEqual(gone.map((c) => c.id), ["player:2"]);
 });

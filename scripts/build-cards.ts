@@ -1,6 +1,6 @@
 // Builds src/data/cards.json from Riot and community JSON sources.
 // Run with `npm run cards`. All rarity rules live in this file.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { RARITIES, type Card, type CardType, type Rarity } from "../src/lib/card.ts";
 import {
   ALL_TIME_GREATS,
@@ -305,7 +305,7 @@ async function esportsCards(): Promise<Card[]> {
 // Teamfight Tactics. Rarity follows the gold cost of a unit.
 const TFT_COST_RARITY: Rarity[] = ["common", "common", "common", "uncommon", "rare", "epic", "legendary"];
 const tftImage = (path: string) => cdragonFile(`game/${path.toLowerCase().replace(/\.(tex|dds)$/, ".png")}`);
-const tftSetLabel = (key: string, name: string) => (/^Set\d+$/.test(name) ? `Set ${name.slice(3)}` : `Set ${key} · ${name}`);
+const tftSetLabel = (key: string, name: string) => (/^Set\s*\d+$/.test(name) ? `Set ${name.slice(3).trim()}` : `Set ${key} · ${name}`);
 
 async function tftCards(): Promise<Card[]> {
   const data = await getJson(cdragonFile("cdragon/tft/fr_fr.json"));
@@ -478,8 +478,8 @@ export function accountCards(cards: Card[]): Card[] {
 }
 
 // Remote images are not all still there: a card whose image is gone falls back to an emblem,
-// or is dropped when it has nothing to draw one from.
-async function withLiveImages(cards: Card[]): Promise<Card[]> {
+// or is dropped when it has nothing to draw one from. With `keepAll`, none is dropped.
+async function withLiveImages(cards: Card[], keepAll = false): Promise<Card[]> {
   const alive: Card[] = [];
   for (let i = 0; i < cards.length; i += 30) {
     const batch = cards.slice(i, i + 30);
@@ -500,6 +500,7 @@ async function withLiveImages(cards: Card[]): Promise<Card[]> {
     batch.forEach((card, n) => {
       if (ok[n]) alive.push(card);
       else if (card.type === "team") alive.push({ ...card, icon: undefined, image: emblem(card.id.replace(":", "-"), card.facts?.[0]?.[1] ?? "?") });
+      else if (keepAll) alive.push({ ...card, icon: undefined, image: emblem(card.id.replace(/[^\w-]+/g, "-"), card.name.slice(0, 2).toUpperCase()) });
       else console.warn(`dropped, image gone: ${card.id}`);
     });
   }
@@ -894,6 +895,29 @@ export function distinctNames(cards: Card[]): Card[] {
   });
 }
 
+// Players own cards by id, so an id never leaves the catalogue. A card whose source gave it a
+// new id takes its old one back; one that left the sources (a player without a team, a renamed
+// league) is returned in `gone`, to be kept as it was.
+// shortcut: same type and same name means same card. Two players with one handle, one leaving
+// as the other arrives, would share a card; compare real names if that ever happens.
+export function keepOldIds(cards: Card[], previous: Card[]): { cards: Card[]; gone: Card[] } {
+  const key = (c: Card) => `${c.type}:${c.name.toLowerCase()}`;
+  const ids = new Set(cards.map((c) => c.id));
+  const oldIds = new Set(previous.map((c) => c.id));
+  const missing = new Map(previous.filter((c) => !ids.has(c.id)).map((c) => [key(c), c]));
+  const kept = cards.map((card) => {
+    const old = oldIds.has(card.id) ? undefined : missing.get(key(card));
+    if (!old) return card;
+    missing.delete(key(card));
+    return { ...card, id: old.id };
+  });
+  // Riot first published TFT set 18 as "Set 10": the set number in the id is the right one.
+  const gone = [...missing.values()].map((c) =>
+    c.type === "tft" ? { ...c, subtitle: c.subtitle?.replace(/Set \d+/, `Set ${c.id.split(":")[1]}`) } : c,
+  );
+  return { cards: kept, gone };
+}
+
 export function check(cards: Card[]) {
   const ids = new Set(cards.map((c) => c.id));
   if (ids.size !== cards.length) throw new Error("duplicate card ids");
@@ -904,8 +928,13 @@ export function check(cards: Card[]) {
 }
 
 if (import.meta.main) {
-  const cards = await build();
+  const previous: Card[] = JSON.parse(await readFile("src/data/cards.json", "utf8"));
+  const { cards: current, gone } = keepOldIds(await build(), previous);
+  const cards = distinctNames([...current, ...(await withLiveImages(gone, true))]);
   check(cards);
+  const ids = new Set(cards.map((c) => c.id));
+  const lost = previous.filter((c) => !ids.has(c.id));
+  if (lost.length) throw new Error(`cards lost: ${lost.map((c) => c.id).join(", ")}`);
   await mkdir("src/data", { recursive: true });
   await mkdir("public/emblems", { recursive: true });
   for (const [file, svg] of emblems) await writeFile(`public/emblems/${file}`, svg);
@@ -920,5 +949,5 @@ if (import.meta.main) {
     }
   }
   console.table(table, [...RARITIES]);
-  console.log(`${cards.length} cards written to src/data/cards.json`);
+  console.log(`${cards.length} cards written to src/data/cards.json, ${gone.length} of them gone from the sources`);
 }
