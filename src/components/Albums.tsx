@@ -23,16 +23,15 @@ type Sort = "next" | "full" | "name";
 const leftOf = (a: AlbumSummary) => (a.seals < SEALS.length ? Math.max(1, sealNeed(a.seals, a.total) - a.have) : Infinity);
 const payOf = (a: AlbumSummary) => sealPay(a.seals, a.total);
 
-// The albums where a few cards bring a seal, best paid per card first. At most two per family,
-// so that the row does not fill up with one kind.
+// The albums where a few cards bring a seal, best paid per card first. Two per family are taken
+// before any third, so that the rows do not fill up with one kind.
 const REACH = 5;
+const SHOWN = 10;
 function withinReach(albums: AlbumSummary[]) {
-  const picked: AlbumSummary[] = [];
   const near = albums.filter((a) => a.have > 0 && leftOf(a) <= REACH).sort((a, b) => payOf(b) / leftOf(b) - payOf(a) / leftOf(a));
-  for (const album of near) {
-    if (picked.length < 4 && picked.filter((p) => p.family === album.family).length < 2) picked.push(album);
-  }
-  return picked;
+  const first = near.filter((a) => near.filter((b) => b.family === a.family).indexOf(a) < 2);
+  const picked = new Set([...first, ...near].slice(0, SHOWN));
+  return near.filter((a) => picked.has(a));
 }
 
 const SORTS: Record<Sort, (a: AlbumSummary, b: AlbumSummary) => number> = {

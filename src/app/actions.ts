@@ -109,14 +109,16 @@ async function spendPicks(admin: SupabaseClient, userId: string, rows: ChromaRow
 
 // Takes down the notices of this player whose card has just reached their collection (the
 // database marks them), and tells the group. `giver`: the friend who gave the card.
-async function closeWanted(admin: SupabaseClient, userId: string, giver?: string) {
+// Returns the ids of the cards found.
+async function closeWanted(admin: SupabaseClient, userId: string, giver?: string): Promise<string[]> {
   const { data } = await admin.from("wanted").delete().eq("user_id", userId).not("found_at", "is", null).select("card_id");
-  if (!data?.length || !process.env.DISCORD_WEBHOOK_URL) return;
+  if (!data?.length || !process.env.DISCORD_WEBHOOK_URL) return [];
   const player = await usernameOf(admin, userId);
   for (const { card_id } of data) {
     const card = cardById().get(card_id);
     if (card) await announceWantedFound(player, card, giver);
   }
+  return data.map((row) => row.card_id);
 }
 
 // An album seal just won: the album, the seal (0 to 3) and the essence it paid.
@@ -646,8 +648,10 @@ export async function giveToFriend(friendId: string, cardIds: string[], essence:
     .from("gifts")
     .insert({ from_id: s.user.id, to_id: friendId, cards: cards.length, essence: amount, card_ids: cards });
   after(async () => {
-    await announceGift(name(s.user.id), name(friendId), cards.length, amount);
-    await closeWanted(s.admin, friendId, name(s.user.id));
+    // A wanted card has its own, bigger message: the plain one only tells the rest of the gift.
+    const found = await closeWanted(s.admin, friendId, name(s.user.id));
+    const rest = cards.filter((id) => !found.includes(id)).length;
+    if (rest || amount) await announceGift(name(s.user.id), name(friendId), rest, amount);
   });
   return { ok: true };
 }
